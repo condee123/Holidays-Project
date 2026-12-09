@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>My timesheet</title>
-  <link rel="stylesheet" href="assets/style.css?v=11">
+  <link rel="stylesheet" href="assets/style.css?v=12">
 </head>
 
 <body data-page="ts-entry">
@@ -34,24 +34,7 @@
     </section>
 
     <section class="card">
-      <div class="table-wrap">
-        <table class="sheet">
-          <thead>
-            <tr>
-              <th scope="col">Date</th>
-              <th scope="col">Job No.</th>
-              <th scope="col">Customer</th>
-              <th scope="col">Time Taken</th>
-              <th scope="col">Assigned by</th>
-              <th scope="col" class="chk">Call out</th>
-              <th scope="col" class="chk">No Dinner</th>
-              <th scope="col">Van reg</th>
-              <th scope="col">Extra Comments</th>
-            </tr>
-          </thead>
-          <tbody id="days"></tbody>
-        </table>
-      </div>
+      <div id="days" class="days"></div>
 
       <p class="week-total">Hours entered this week: <b id="weekTotal">0 h</b></p>
 
@@ -61,14 +44,28 @@
       </div>
       <p id="note" class="note" role="status" aria-live="polite"></p>
     </section>
+
+    <!-- Shown only when an administrator has changed this timesheet -->
+    <section class="card" id="changesCard" hidden>
+      <h2>Changes made by an administrator</h2>
+      <p class="lead">
+        Changed boxes are shown in <span class="chg-text">red</span> above (press or hover on one to see what it said before).
+        Every change is logged here, and your original timesheet is kept in case you need to query it.
+      </p>
+      <div id="changeLog"></div>
+      <div class="toolbar">
+        <button type="button" class="ghost" id="originalBtn" data-action="ts-show-original">Show my original timesheet</button>
+      </div>
+      <div id="originalBox" hidden></div>
+    </section>
   </main>
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=11"></script>
-  <script src="assets/app.js?v=11"></script>
-  <script src="assets/timesheet.js?v=11"></script>
+  <script src="assets/config.js?v=12"></script>
+  <script src="assets/app.js?v=12"></script>
+  <script src="assets/timesheet.js?v=12"></script>
 </body>
 
 </html>

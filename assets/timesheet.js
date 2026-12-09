@@ -22,6 +22,10 @@ Object.assign(ACTIONS, {
   'ts-open': el => tsOpenReview(el.dataset.uid),
   'ts-back': tsBackToList,
   'ts-approve-all': tsApproveAll,
+  'ts-unlock': tsUnlock,
+  'ts-adm-add': el => tsAdminAddJob(el.dataset.day),
+  'ts-adm-del': el => tsAdminDelJob(el.dataset.day, Number(el.dataset.j)),
+  'ts-show-original': tsToggleOriginal,
   'ts-reopen': tsReopen,
   'ts-save-options': tsSaveOptions,
   'ts-all-on': () => tsSetAll(true),
@@ -66,7 +70,7 @@ async function getTsSettings(force) {
 
 /* ---------- the timesheet model ---------- */
 
-const blankJob = () => ({ jobNo: '', customer: '', from: '', to: '', assignedBy: '', assignedOther: '', callOut: false, noDinner: false, approved: false });
+const blankJob = () => ({ jobNo: '', customer: '', workshop: false, from: '', to: '', assignedBy: '', assignedOther: '', callOut: false, noDinner: false, approved: false });
 
 function normDays(raw, ws) {
   const days = {};
@@ -81,7 +85,7 @@ function normDays(raw, ws) {
   return days;
 }
 
-const jobHasData = j => !!(j.jobNo || j.customer || j.from || j.to || j.assignedBy || j.callOut || j.noDinner);
+const jobHasData = j => !!(j.jobNo || j.customer || j.workshop || j.from || j.to || j.assignedBy || j.callOut || j.noDinner);
 const dayHasData = d => !!(d.vanReg || d.comments) || d.jobs.some(jobHasData);
 const sheetHasJobs = days => Object.values(days).some(d => d.jobs.some(jobHasData));
 const sheetHasAnything = days => Object.values(days).some(dayHasData);
@@ -110,11 +114,11 @@ const TS_STATUS = {
 };
 
 function sheetState(sheet) {
-  if (!sheet || !sheetHasJobs(normDays(sheet.days, sheet.weekStart))) return 'none';
+  if (!sheet) return 'none';
   if (sheet.status === 'approved') return 'approved';
   if (sheet.status === 'in_review') return 'in_review';
   if (sheet.status === 'submitted') return 'filled';
-  return 'partial';
+  return sheetHasJobs(normDays(sheet.days, sheet.weekStart)) ? 'partial' : 'none';
 }
 
 const statusPill = key => `<span class="pill ${TS_STATUS[key][1]}">${TS_STATUS[key][0]}</span>`;
@@ -153,6 +157,121 @@ async function initHome() {
 }
 
 /* ==========================================================================
+   Shared: holidays, what an admin changed, and the change log
+   ========================================================================== */
+
+// Holidays booked in the Holiday Tracker, shown on the matching day of the timesheet
+async function loadHolidays(empId, ws) {
+  const out = {};
+  if (!empId) return out;
+  try {
+    const snap = await db.collection('calendarEntries').where('employeeId', '==', empId).get();
+    const end = addDays(ws, 6);
+    snap.docs.map(d => d.data())
+      .filter(h => (h.status === 'approved' || h.status === 'pending') && h.startDate <= end && h.endDate >= ws)
+      .forEach(h => {
+        weekDates(ws).forEach(d => {
+          if (d < h.startDate || d > h.endDate || isWeekend(d)) return;
+          if (out[d] && out[d].status === 'approved' && h.status !== 'approved') return;
+          const half = h.session === 'AM' || h.session === 'PM';
+          out[d] = {
+            status: h.status,
+            label: h.status === 'pending' ? 'Holiday – awaiting approval' : half ? `Holiday (${h.session === 'AM' ? 'morning' : 'afternoon'})` : 'Holiday'
+          };
+        });
+      });
+  } catch (err) { console.warn('Holidays not loaded for the timesheet:', err.message); }
+  return out;
+}
+
+const holBadge = h => (h ? `<span class="hol${h.status === 'pending' ? ' pending' : ''}">${esc(h.label)}</span>` : '');
+
+const JOB_FIELDS = ['workshop', 'jobNo', 'customer', 'from', 'to', 'assignedBy', 'assignedOther', 'callOut', 'noDinner'];
+const FIELD_LABELS = {
+  workshop: 'Workshop', jobNo: 'Job No.', customer: 'Customer', from: 'From', to: 'To', assignedBy: 'Assigned by',
+  assignedOther: 'Assigned by (name)', callOut: 'Call out', noDinner: 'No dinner', vanReg: 'Van reg', comments: 'Extra comments'
+};
+const fieldText = v => (typeof v === 'boolean' ? (v ? 'Yes' : 'No') : (v === '' || v == null ? '(blank)' : String(v)));
+const clone = x => JSON.parse(JSON.stringify(x));
+
+// Compares what the employee originally submitted with what is there now
+function tsDiff(origRaw, curRaw, ws) {
+  const out = { changed: {}, added: {}, removed: [] };
+  if (!origRaw) return out;
+  const o = normDays(origRaw, ws), c = normDays(curRaw, ws);
+  weekDates(ws).forEach(d => {
+    ['vanReg', 'comments'].forEach(f => { if (o[d][f] !== c[d][f]) out.changed[`${d}|day|${f}`] = o[d][f]; });
+    c[d].jobs.forEach((j, i) => {
+      const oj = o[d].jobs[i];
+      if (!oj) { if (jobHasData(j)) out.added[`${d}|${i}`] = true; return; }
+      JOB_FIELDS.forEach(f => { if (oj[f] !== j[f]) out.changed[`${d}|${i}|${f}`] = oj[f]; });
+    });
+    o[d].jobs.forEach((oj, i) => { if (i >= c[d].jobs.length && jobHasData(oj)) out.removed.push({ date: d, job: oj }); });
+  });
+  return out;
+}
+
+// { was } when this field was changed by an admin, otherwise null. j is a job index or 'day'.
+function chgOf(diff, date, j, f) {
+  if (!diff) return null;
+  if (j === 'day') { const k = `${date}|day|${f}`; return k in diff.changed ? { was: fieldText(diff.changed[k]) } : null; }
+  if (diff.added[`${date}|${j}`]) return { was: '(row added)' };
+  const k = `${date}|${j}|${f}`;
+  return k in diff.changed ? { was: fieldText(diff.changed[k]) } : null;
+}
+const rc = c => (c ? ' chg' : '');
+const rt = c => (c ? ` title="Originally: ${esc(c.was)}"` : '');
+const wasTag = c => (c ? `<small class="was">was: ${esc(c.was)}</small>` : '');
+const firstChg = (...cs) => cs.find(Boolean) || null;
+
+const jobSummary = j => [j.workshop ? 'Workshop' : j.jobNo, j.workshop ? '' : j.customer, (j.from || j.to) ? `${j.from}–${j.to}` : ''].filter(Boolean).join(' · ') || '(empty row)';
+
+const whenText = iso => { try { return new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (_) { return ''; } };
+
+async function loadChangeLog(uid, ws) {
+  try {
+    const snap = await db.collection('timesheetLog').where('userId', '==', uid).where('weekStart', '==', ws).get();
+    return snap.docs.map(d => d.data()).sort((a, b) => String(a.atISO).localeCompare(String(b.atISO)));
+  } catch (err) { console.warn('Change log not loaded:', err.message); return []; }
+}
+
+function logTable(entries) {
+  if (!entries.length) return '<p class="lead">No changes have been made.</p>';
+  return `<div class="table-wrap"><table class="stack"><thead><tr><th scope="col">When</th><th scope="col">By</th><th scope="col">Day</th><th scope="col">Change</th></tr></thead><tbody>${entries.map(e => {
+    let what;
+    if (e.action === 'edit') what = `${esc(e.label)}${e.job ? ` (job ${e.job})` : ''}: <s>${esc(e.oldValue)}</s> → <b class="chg-text">${esc(e.newValue)}</b>`;
+    else if (e.action === 'add_job') what = `<span class="chg-text">Job row added</span>`;
+    else if (e.action === 'remove_job') what = `<span class="chg-text">Job row ${e.job} removed:</span> ${esc(e.oldValue)}`;
+    else if (e.action === 'send_back') what = 'Sent back to the employee to edit';
+    else if (e.action === 'unlock') what = 'Approval removed so the timesheet could be edited';
+    else what = esc(e.label || e.action);
+    return `<tr><td data-label="When">${esc(whenText(e.atISO))}</td><td data-label="By">${esc(e.adminName)}</td><td data-label="Day">${e.date ? esc(dayName(e.date) + ' ' + shortDate(e.date)) : ''}</td><td data-label="Change">${what}</td></tr>`;
+  }).join('')}</tbody></table></div>`;
+}
+
+// Read-only table of a whole week (used for "my original timesheet")
+function roSheetHtml(rawDays, ws) {
+  const days = normDays(rawDays, ws);
+  const rows = weekDates(ws).map(d => {
+    const day = days[d];
+    const jobs = day.jobs.filter(jobHasData);
+    if (!jobs.length && !day.vanReg && !day.comments) return '';
+    return (jobs.length ? jobs : [blankJob()]).map((j, i) => `
+      <tr>
+        <td data-label="Day">${i === 0 ? `<b>${dayName(d)}</b> ${shortDate(d)}` : ''}</td>
+        <td data-label="Job No.">${j.workshop ? 'Workshop' : esc(j.jobNo)}</td>
+        <td data-label="Customer">${esc(j.customer)}</td>
+        <td data-label="Time">${esc(j.from)}${j.from || j.to ? ' – ' : ''}${esc(j.to)}</td>
+        <td data-label="Assigned by">${esc(assignerName(j))}</td>
+        <td data-label="Call out / No dinner">${[j.callOut ? 'Call out' : '', j.noDinner ? 'No dinner' : ''].filter(Boolean).join(', ')}</td>
+        <td data-label="Van / comments">${i === 0 ? esc([day.vanReg, day.comments].filter(Boolean).join(' · ')) : ''}</td>
+      </tr>`).join('');
+  }).join('');
+  return `<div class="table-wrap"><table class="sheet ro stack"><thead><tr><th>Day</th><th>Job No.</th><th>Customer</th><th>Time</th><th>Assigned by</th><th>Call out / No dinner</th><th>Van / comments</th></tr></thead><tbody>${rows || '<tr><td colspan="7" class="empty">Nothing was entered.</td></tr>'}</tbody></table></div>`;
+}
+
+
+/* ==========================================================================
    Employee: weekly timesheet with automatic saving
    ========================================================================== */
 
@@ -164,7 +283,7 @@ async function initTsEntry() {
   if (s.p.role !== 'admin' && !(s.emp && s.emp.timesheetRequired)) { location.href = 'home.html'; return; }
   if (!s.emp) { say('note', 'Your employee record is not linked yet. Ask an administrator.', 'error'); return; }
 
-  ENT = { s, emp: s.emp, ts: await getTsSettings(), dirty: false, queue: Promise.resolve(), timer: null };
+  ENT = { s, emp: s.emp, ts: await getTsSettings(), dirty: false, queue: Promise.resolve(), timer: null, hol: {}, diff: null, original: null, showOriginal: false };
   WK.onWeek = loadEntryWeek;
   $('days').addEventListener('input', onSheetInput);
   $('days').addEventListener('change', onSheetChange);
@@ -180,6 +299,7 @@ async function loadEntryWeek() {
   ENT.weekStart = ws;
   ENT.info = weekInfo(ws, ENT.ts);
   ENT.docId = `${uid}_${ws}`;
+  ENT.showOriginal = false;
 
   let data = {};
   try {
@@ -189,7 +309,10 @@ async function loadEntryWeek() {
   } catch (err) { reportError(err, 'Could not load your timesheet'); ENT.exists = false; }
   ENT.days = normDays(data.days, ws);
   ENT.status = data.status || 'draft';
-  ENT.plan = await loadPlanForWeek(ws);
+  ENT.original = data.original || null;
+  ENT.diff = tsDiff(data.original, data.days, ws);
+  const [plan, hol, log] = await Promise.all([loadPlanForWeek(ws), loadHolidays(ENT.emp.id, ws), loadChangeLog(uid, ws)]);
+  ENT.plan = plan; ENT.hol = hol; ENT.log = log;
   renderEntry();
 }
 
@@ -203,18 +326,18 @@ async function loadPlanForWeek(ws) {
   } catch (err) { return {}; }   // no planner, or no permission: simply no suggestions
 }
 
-function planPickControl(date, j, dis) {
+function planPickControl(date, dis) {
   const c = ENT.plan && ENT.plan[date];
   if (dis || !c || !(c.job || c.site)) return '';
   if (/^(off shift|college|holiday)/i.test(String(c.site || '').trim())) return '';
   const label = [c.site, c.job].filter(Boolean).join(' · ');
-  return `<select class="cell plan-pick" data-plan-pick="1" aria-label="Fill job number and customer from the planner">
+  return `<div class="jf"><span class="jl">Planner</span><select class="cell plan-pick" data-plan-pick="1" aria-label="Fill job number and customer from the planner">
       <option value="">From planner…</option>
       <option value="1">${esc(label)}</option>
-    </select>`;
+    </select></div>`;
 }
 
-function vanRegControl(day, locked) {
+function vanRegControl(day, locked, c) {
   const regs = ENT.ts.vanRegs;
   const dis = locked ? ' disabled' : '';
   if (!regs.length) return `<input class="cell" data-f="vanReg" value="${esc(day.vanReg)}" placeholder="Van reg" aria-label="Van reg"${dis}>`;
@@ -222,13 +345,18 @@ function vanRegControl(day, locked) {
   return `<select class="cell" data-f="vanReg" aria-label="Van reg"${dis}><option value="">Select…</option>${options.map(r => `<option${r === day.vanReg ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select>`;
 }
 
-function timeBox(label, field, value, dis) {
+// Hour and minute drop-downs: easy to use on a phone, minutes in steps of 15
+function timeBox(label, field, value, dis, c) {
   const [h, m] = value ? value.split(':') : ['', ''];
-  return `<div class="tbox"><span class="tlabel">${label}</span><span class="t">
-      <input type="number" class="th" data-f="${field}" data-part="h" min="-1" max="24" step="1" placeholder="HH" value="${h}" aria-label="${label} hour"${dis}>
+  const hours = ['', ...Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'))];
+  const mins = ['', '00', '15', '30', '45'];
+  if (m && !mins.includes(m)) mins.push(m);
+  const opt = (v, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${v === '' ? '--' : v}</option>`;
+  return `<div class="jf jf-t${rc(c)}"${rt(c)}><span class="jl">${label}</span><span class="t">
+      <select class="cell th" data-f="${field}" data-part="h" aria-label="${label} hour"${dis}>${hours.map(v => opt(v, h)).join('')}</select>
       <span>:</span>
-      <input type="number" class="tm" data-f="${field}" data-part="m" min="-15" max="60" step="15" placeholder="MM" value="${m}" aria-label="${label} minutes"${dis}>
-    </span></div>`;
+      <select class="cell tm" data-f="${field}" data-part="m" aria-label="${label} minutes"${dis}>${mins.map(v => opt(v, m)).join('')}</select>
+    </span>${wasTag(c)}</div>`;
 }
 
 function assignedControl(job, dis) {
@@ -243,29 +371,53 @@ function assignedControl(job, dis) {
     ${job.assignedBy === 'Other' ? `<input class="cell other" data-f="assignedOther" value="${esc(job.assignedOther)}" placeholder="Type a name" aria-label="Other name"${dis}>` : ''}`;
 }
 
-function entryRows(date, day, locked) {
-  const n = day.jobs.length;
+function jobCard(date, j, i, n, locked) {
   const dis = locked ? ' disabled' : '';
-  return day.jobs.map((j, i) => {
-    const last = i === n - 1;
-    const dateCell = i === 0
-      ? `<td class="daycell" rowspan="${n}"><b>${dayName(date)}</b><br>${shortDate(date)}<br><small class="muted" data-dayhours="${date}"></small></td>` : '';
-    const dayCells = i === 0
-      ? `<td rowspan="${n}">${vanRegControl(day, locked)}</td>
-         <td rowspan="${n}"><textarea class="cell" rows="2" data-f="comments" aria-label="Extra comments"${dis}>${esc(day.comments)}</textarea></td>` : '';
-    const controls = locked ? '' : `${last ? `<button type="button" class="small ghost plus" data-action="ts-add" data-day="${date}" aria-label="Add another job on ${dayName(date)}">+</button>` : ''}${i > 0 ? `<button type="button" class="small ghost del" data-action="ts-del" data-day="${date}" data-j="${i}" aria-label="Remove this job">×</button>` : ''}`;
-    return `
-      <tr class="${i === 0 ? 'first' : ''}" data-day="${date}" data-j="${i}">
-        ${dateCell}
-        <td><input class="cell" data-f="jobNo" value="${esc(j.jobNo)}" placeholder="Job no." aria-label="Job number"${dis}>${planPickControl(date, j, dis)}<div class="rowtools">${controls}</div></td>
-        <td><input class="cell" data-f="customer" value="${esc(j.customer)}" placeholder="Customer" aria-label="Customer"${dis}></td>
-        <td class="timecell">${timeBox('From', 'from', j.from, dis)}${timeBox('To', 'to', j.to, dis)}</td>
-        <td>${assignedControl(j, dis)}</td>
-        <td class="chk"><input type="checkbox" data-f="callOut"${j.callOut ? ' checked' : ''} aria-label="Call out"${dis}></td>
-        <td class="chk"><input type="checkbox" data-f="noDinner"${j.noDinner ? ' checked' : ''} aria-label="No dinner"${dis}></td>
-        ${dayCells}
-      </tr>`;
-  }).join('');
+  const diff = ENT.diff;
+  const c = f => chgOf(diff, date, i, f);
+  const last = i === n - 1;
+  const ws = !!j.workshop;
+  const controls = locked ? '' : `<div class="rowtools">${last ? `<button type="button" class="small ghost plus" data-action="ts-add" data-day="${date}" aria-label="Add another job on ${dayName(date)}">+ Add job</button>` : ''}${i > 0 ? `<button type="button" class="small ghost del" data-action="ts-del" data-day="${date}" data-j="${i}" aria-label="Remove this job">Remove</button>` : ''}</div>`;
+  const ca = firstChg(c('assignedBy'), c('assignedOther'));
+  return `
+    <div class="jobc${diff && diff.added[`${date}|${i}`] ? ' chg-row' : ''}" data-day="${date}" data-j="${i}">
+      <div class="jf jf-ws${rc(c('workshop'))}"${rt(c('workshop'))}>
+        <label class="check"><input type="checkbox" data-f="workshop"${ws ? ' checked' : ''}${dis}> Workshop <span class="hint-inline">(no job number)</span></label>${wasTag(c('workshop'))}
+      </div>
+      <div class="jf${rc(c('jobNo'))}"${rt(c('jobNo'))}><span class="jl">Job No.</span>
+        ${ws ? '<input class="cell" value="Workshop" disabled aria-label="Job number (not needed for the workshop)">'
+             : `<input class="cell" data-f="jobNo" value="${esc(j.jobNo)}" placeholder="Job no." aria-label="Job number"${dis}>`}${wasTag(c('jobNo'))}</div>
+      <div class="jf${rc(c('customer'))}"${rt(c('customer'))}><span class="jl">Customer</span>
+        ${ws ? '<input class="cell" value="–" disabled aria-label="Customer (not needed for the workshop)">'
+             : `<input class="cell" data-f="customer" value="${esc(j.customer)}" placeholder="Customer" aria-label="Customer"${dis}>`}${wasTag(c('customer'))}</div>
+      ${timeBox('From', 'from', j.from, dis, c('from'))}
+      ${timeBox('To', 'to', j.to, dis, c('to'))}
+      <div class="jf${rc(ca)}"${rt(ca)}><span class="jl">Assigned by</span>${assignedControl(j, dis)}${wasTag(ca)}</div>
+      <div class="jf jf-checks">
+        <label class="check${rc(c('callOut'))}"${rt(c('callOut'))}><input type="checkbox" data-f="callOut"${j.callOut ? ' checked' : ''}${dis}> Call out</label>
+        <label class="check${rc(c('noDinner'))}"${rt(c('noDinner'))}><input type="checkbox" data-f="noDinner"${j.noDinner ? ' checked' : ''}${dis}> No dinner</label>
+        ${wasTag(firstChg(c('callOut'), c('noDinner')))}
+      </div>
+      ${planPickControl(date, dis)}
+      ${controls}
+    </div>`;
+}
+
+function daySection(date, day, locked) {
+  const diff = ENT.diff;
+  const removed = diff ? diff.removed.filter(r => r.date === date) : [];
+  const cv = chgOf(diff, date, 'day', 'vanReg'), cc = chgOf(diff, date, 'day', 'comments');
+  const dis = locked ? ' disabled' : '';
+  return `
+    <section class="dayc${isWeekend(date) ? ' weekend' : ''}${ENT.hol[date] ? ' on-holiday' : ''}" data-day="${date}">
+      <header class="dayh"><b>${dayName(date)}</b> <span>${shortDate(date)}</span> ${holBadge(ENT.hol[date])}<small class="muted dayhours" data-dayhours="${date}"></small></header>
+      ${day.jobs.map((j, i) => jobCard(date, j, i, day.jobs.length, locked)).join('')}
+      ${removed.map(r => `<p class="removed chg">Removed by an administrator: ${esc(jobSummary(r.job))}</p>`).join('')}
+      <div class="dayf">
+        <div class="jf${rc(cv)}"${rt(cv)}><span class="jl">Van reg</span>${vanRegControl(day, locked)}${wasTag(cv)}</div>
+        <div class="jf jf-wide${rc(cc)}"${rt(cc)}><span class="jl">Extra comments</span><textarea class="cell" rows="2" data-f="comments" aria-label="Extra comments"${dis}>${esc(day.comments)}</textarea>${wasTag(cc)}</div>
+      </div>
+    </section>`;
 }
 
 const ENTRY_NOTES = {
@@ -285,14 +437,30 @@ function renderEntry() {
   $('weekSub').textContent = `Tax year ${info.label}${ws === today ? ' · this week' : ''}`;
   $('weekNext').disabled = ws >= today;
 
-  $('days').innerHTML = weekDates(ws).map(d => entryRows(d, ENT.days[d], locked)).join('');
+  $('days').innerHTML = weekDates(ws).map(d => daySection(d, ENT.days[d], locked)).join('');
   const key = ENT.status === 'submitted' ? 'filled' : ENT.status === 'in_review' ? 'in_review' : ENT.status === 'approved' ? 'approved' : (sheetHasJobs(ENT.days) ? 'partial' : 'none');
   $('sheetStatus').innerHTML = statusPill(key);
   $('sheetNote').textContent = ENTRY_NOTES[ENT.status] || ENTRY_NOTES.draft;
   $('submitBtn').hidden = locked;
   say('note', '');
+  renderChangesCard();
   refreshTotals();
 }
+
+// "Changes made by an administrator" and the original timesheet as submitted
+function renderChangesCard() {
+  const card = $('changesCard');
+  const has = !!ENT.original || ENT.log.length > 0;
+  card.hidden = !has;
+  if (!has) return;
+  $('changeLog').innerHTML = logTable(ENT.log);
+  $('originalBtn').hidden = !ENT.original;
+  $('originalBtn').textContent = ENT.showOriginal ? 'Hide my original timesheet' : 'Show my original timesheet';
+  $('originalBox').hidden = !ENT.showOriginal || !ENT.original;
+  if (ENT.showOriginal && ENT.original) $('originalBox').innerHTML = '<h3>As you submitted it</h3>' + roSheetHtml(ENT.original, ENT.weekStart);
+}
+
+function tsToggleOriginal() { ENT.showOriginal = !ENT.showOriginal; renderChangesCard(); }
 
 function refreshTotals() {
   weekDates(ENT.weekStart).forEach(d => {
@@ -305,12 +473,15 @@ function refreshTotals() {
 /* ---- editing: every change is written to the model, then saved ---- */
 
 function fieldTarget(el) {
-  const tr = el.closest('tr[data-day]');
-  if (!tr || ENT.locked) return null;
-  const day = ENT.days[tr.dataset.day];
+  if (ENT.locked) return null;
+  const sec = el.closest('[data-day]');
+  if (!sec) return null;
+  const day = ENT.days[sec.dataset.day];
   const f = el.dataset.f;
   if (f === 'vanReg' || f === 'comments') return { obj: day, f };
-  return { obj: day.jobs[Number(tr.dataset.j)], f };
+  const jc = el.closest('.jobc');
+  if (!jc) return null;
+  return { obj: day.jobs[Number(jc.dataset.j)], f };
 }
 
 function touchSheet() {
@@ -323,7 +494,7 @@ function touchSheet() {
 
 function onSheetInput(ev) {
   const el = ev.target.closest('[data-f]');
-  if (!el || el.type === 'number' || el.tagName === 'SELECT' || el.type === 'checkbox') return;
+  if (!el || el.tagName === 'SELECT' || el.type === 'checkbox') return;
   const t = fieldTarget(el);
   if (!t) return;
   t.obj[t.f] = el.value;
@@ -334,10 +505,11 @@ function onSheetInput(ev) {
 function onSheetChange(ev) {
   const pick = ev.target.closest('[data-plan-pick]');
   if (pick) {
-    const tr = pick.closest('tr[data-day]');
-    const c = ENT.plan && ENT.plan[tr.dataset.day];
+    const jc = pick.closest('.jobc');
+    const c = ENT.plan && ENT.plan[jc.dataset.day];
     if (pick.value && c && !ENT.locked) {
-      const job = ENT.days[tr.dataset.day].jobs[Number(tr.dataset.j)];
+      const job = ENT.days[jc.dataset.day].jobs[Number(jc.dataset.j)];
+      job.workshop = false;
       job.jobNo = c.job || job.jobNo;
       job.customer = c.site || job.customer;
       touchSheet();
@@ -351,22 +523,17 @@ function onSheetChange(ev) {
   const t = fieldTarget(el);
   if (!t) return;
 
-  if (el.type === 'number') {
-    // Spinner for HH and MM: wraps round (23 -> 00, 45 -> 00) and snaps minutes to 15
+  if (el.dataset.part) {
     const box = el.closest('.t');
     const hEl = box.querySelector('.th'), mEl = box.querySelector('.tm');
-    let h = hEl.value === '' ? null : Number(hEl.value);
-    let m = mEl.value === '' ? null : Number(mEl.value);
-    if (h === null && m === null) { t.obj[t.f] = ''; }
+    if (hEl.value === '') { t.obj[t.f] = ''; mEl.value = ''; }
     else {
-      h = ((Math.round(h ?? 0) % 24) + 24) % 24;
-      m = (((Math.round((m ?? 0) / 15) * 15) % 60) + 60) % 60;
-      hEl.value = String(h).padStart(2, '0');
-      mEl.value = String(m).padStart(2, '0');
+      if (mEl.value === '') mEl.value = '00';
       t.obj[t.f] = `${hEl.value}:${mEl.value}`;
     }
   } else if (el.type === 'checkbox') {
     t.obj[t.f] = el.checked;
+    if (t.f === 'workshop') renderEntry();   // hides or shows the job number and customer boxes
   } else {
     t.obj[t.f] = el.value;
     if (t.f === 'assignedBy') { renderEntry(); }   // shows or hides the "Other" name box
@@ -382,7 +549,7 @@ function tsAddJob(date) {
   touchSheet();
   renderEntry();
   scheduleSave(true);
-  const rows = document.querySelectorAll(`tr[data-day="${date}"] [data-f="jobNo"]`);
+  const rows = document.querySelectorAll(`.jobc[data-day="${date}"] [data-f="jobNo"]`);
   if (rows.length) rows[rows.length - 1].focus();
 }
 
@@ -396,6 +563,7 @@ function tsDelJob(date, index) {
   renderEntry();
   scheduleSave(true);
 }
+
 
 /* ---- saving ---- */
 
@@ -421,7 +589,7 @@ function saveNow(submit) {
 async function doSave(submit) {
   if (!ENT.dirty && !submit) return;
   ENT.dirty = false;
-  if (!ENT.exists && !sheetHasAnything(ENT.days)) { say('saveInd', ''); return; }
+  if (!ENT.exists && !submit && !sheetHasAnything(ENT.days)) { say('saveInd', ''); return; }
   const payload = {
     userId: ENT.s.user.uid, employeeId: ENT.emp.id, employeeName: ENT.emp.displayName,
     weekStart: ENT.weekStart, weekNo: ENT.info.weekNo, taxYear: ENT.info.label,
@@ -442,15 +610,15 @@ async function doSave(submit) {
 }
 
 function validateSheet() {
-  if (!sheetHasJobs(ENT.days)) return 'Enter at least one job before submitting.';
+  if (!sheetHasJobs(ENT.days) && !Object.keys(ENT.hol).length) return 'Enter at least one job (or Workshop) before submitting.';
   for (const d of weekDates(ENT.weekStart)) {
     const jobs = ENT.days[d].jobs;
     for (let i = 0; i < jobs.length; i++) {
       const j = jobs[i];
       if (!jobHasData(j)) continue;
       const where = `${dayName(d)} ${shortDate(d)}, job ${i + 1}`;
-      if (!j.jobNo.trim()) return `${where}: enter the job number.`;
-      if (!j.customer.trim()) return `${where}: enter the customer.`;
+      if (!j.workshop && !j.jobNo.trim()) return `${where}: enter the job number, or tick Workshop.`;
+      if (!j.workshop && !j.customer.trim()) return `${where}: enter the customer.`;
       if (!j.from || !j.to) return `${where}: enter both the From and To times.`;
       if (toMin(j.from) === toMin(j.to)) return `${where}: From and To are the same time.`;
       if (!j.assignedBy) return `${where}: choose who assigned the job.`;
@@ -485,7 +653,7 @@ async function initTsAdmin() {
   if (!s) return;
   ADM = { s, ts: await getTsSettings(), people: [], sheets: {}, cur: null };
   WK.onWeek = renderAdminWeek;
-  $('reviewRows').addEventListener('change', onApproveChange);
+  $('reviewRows').addEventListener('change', onReviewChange);
   await renderAdminWeek();
 }
 
@@ -547,59 +715,168 @@ async function tsOpenReview(uid) {
       await db.collection('timesheets').doc(doc.id).update({ days, status, reviewedBy: ADM.s.user.uid, reviewedAt: TS() });
     }
   } catch (err) { reportError(err, 'Starting the review'); return; }
-  ADM.cur = { person, id: doc.id, weekStart: doc.weekStart, days, status };
+  ADM.cur = { person, id: doc.id, userId: uid, weekStart: doc.weekStart, days, status, original: doc.original || null, hol: {}, log: [] };
   $('listView').hidden = true;
   $('reviewView').hidden = false;
   renderReview();
+  const [hol, log] = await Promise.all([loadHolidays(person.id, doc.weekStart), loadChangeLog(uid, doc.weekStart)]);
+  ADM.cur.hol = hol; ADM.cur.log = log;
+  renderReview();
+}
+
+const adminName = () => (ADM.s.emp && ADM.s.emp.displayName) || ADM.s.p.displayName || 'Administrator';
+
+function assignedAdminControl(j, date, i) {
+  const names = ADM.ts.assignedBy;
+  const known = names.includes(j.assignedBy) || j.assignedBy === 'Other' || !j.assignedBy;
+  const options = known ? names : [...names, j.assignedBy];
+  const at = `data-day="${date}" data-j="${i}"`;
+  return `<select class="cell" data-ef="assignedBy" ${at} aria-label="Assigned by"><option value="">Select…</option>${options.map(n => `<option${n === j.assignedBy ? ' selected' : ''}>${esc(n)}</option>`).join('')}<option value="Other"${j.assignedBy === 'Other' ? ' selected' : ''}>Other</option></select>
+    ${j.assignedBy === 'Other' ? `<input class="cell other" data-ef="assignedOther" ${at} value="${esc(j.assignedOther)}" placeholder="Name" aria-label="Other name">` : ''}`;
 }
 
 function renderReview() {
   const c = ADM.cur;
   const draft = c.status === 'draft';
+  const editable = c.status === 'in_review';
+  const diff = tsDiff(c.original, c.days, c.weekStart);
   $('reviewTitle').textContent = `${c.person.displayName} – week ${weekInfo(c.weekStart, ADM.ts).weekNo}`;
   $('reviewStatus').innerHTML = statusPill(draft ? 'partial' : c.status === 'approved' ? 'approved' : c.status === 'in_review' ? 'in_review' : 'filled');
   $('reviewNote').textContent = draft
-    ? 'Not submitted yet, so jobs cannot be approved. You can see what has been entered so far.'
-    : c.status === 'approved' ? 'Every job is approved.' : 'Tick each job to approve its time. When every job is ticked the timesheet becomes Approved.';
+    ? 'Not submitted yet (the employee is still filling it in), so it cannot be edited or approved. You can see what has been entered so far.'
+    : c.status === 'approved' ? 'Every job is approved. Press "Unlock to edit" if something needs correcting.'
+    : 'You can edit any box below. Each change is saved straight away, logged, and shown in red; the employee can still see their original. Tick each job to approve it; when every job is ticked the timesheet becomes Approved.';
+  $('unlockBtn').hidden = c.status !== 'approved';
 
-  $('reviewRows').innerHTML = weekDates(c.weekStart).map(date => {
+  const dayRows = date => {
     const day = c.days[date];
     const n = day.jobs.length;
-    return day.jobs.map((j, i) => {
-      const dateCell = i === 0
-        ? `<td class="daycell" rowspan="${n}"><b>${dayName(date)}</b><br>${shortDate(date)}<br><small class="muted">${dayHours(day) ? fmtH(dayHours(day)) + ' h' : ''}</small></td>` : '';
-      const dayCells = i === 0
-        ? `<td rowspan="${n}">${esc(day.vanReg)}</td><td rowspan="${n}">${esc(day.comments)}</td>` : '';
+    const hol = holBadge(c.hol[date]);
+    const cv = chgOf(diff, date, 'day', 'vanReg'), cc = chgOf(diff, date, 'day', 'comments');
+    const removed = diff.removed.filter(r => r.date === date);
+    const rows = day.jobs.map((j, i) => {
+      const k = f => chgOf(diff, date, i, f);
+      const at = `data-day="${date}" data-j="${i}"`;
       const has = jobHasData(j);
+      const last = i === n - 1;
+      const ca = firstChg(k('assignedBy'), k('assignedOther'));
+      const dateCell = i === 0
+        ? `<td class="daycell" rowspan="${n}"><b>${dayName(date)}</b><br>${shortDate(date)}<br>${hol}<small class="muted">${dayHours(day) ? fmtH(dayHours(day)) + ' h' : ''}</small></td>` : '';
+      const dayCells = i === 0 ? `
+        <td rowspan="${n}" class="${rc(cv).trim()}"${rt(cv)}>${editable ? (ADM.ts.vanRegs.length
+          ? `<select class="cell" data-ef="vanReg" data-day="${date}" aria-label="Van reg"><option value="">Select…</option>${(ADM.ts.vanRegs.includes(day.vanReg) || !day.vanReg ? ADM.ts.vanRegs : [...ADM.ts.vanRegs, day.vanReg]).map(r => `<option${r === day.vanReg ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select>`
+          : `<input class="cell" data-ef="vanReg" data-day="${date}" value="${esc(day.vanReg)}" aria-label="Van reg">`) : esc(day.vanReg)}${wasTag(cv)}</td>
+        <td rowspan="${n}" class="${rc(cc).trim()}"${rt(cc)}>${editable ? `<textarea class="cell" rows="2" data-ef="comments" data-day="${date}" aria-label="Extra comments">${esc(day.comments)}</textarea>` : esc(day.comments)}${wasTag(cc)}</td>` : '';
+      const tools = editable ? `<div class="rowtools">${last ? `<button type="button" class="small ghost" data-action="ts-adm-add" data-day="${date}" aria-label="Add a job row on ${dayName(date)}">+</button>` : ''}${(i > 0 || n > 1) ? `<button type="button" class="small ghost del" data-action="ts-adm-del" data-day="${date}" data-j="${i}" aria-label="Remove this job row">×</button>` : ''}</div>` : '';
+      const cell = (f, inner, cls) => `<td class="${(cls || '') + rc(k(f))}"${rt(k(f))}>${inner}${wasTag(k(f))}</td>`;
+      const timeIn = f => `<input class="cell tin" type="time" step="900" data-ef="${f}" ${at} value="${esc(j[f])}" aria-label="${FIELD_LABELS[f]}">`;
       return `
-        <tr class="${i === 0 ? 'first' : ''}">
+        <tr class="${i === 0 ? 'first' : ''}${diff.added[`${date}|${i}`] ? ' chg-row' : ''}">
           ${dateCell}
-          <td>${esc(j.jobNo)}</td>
-          <td>${esc(j.customer)}</td>
-          <td class="timecell">${esc(j.from)}${j.from || j.to ? ' – ' : ''}${esc(j.to)}</td>
+          <td class="${rc(firstChg(k('jobNo'), k('workshop'))).trim()}"${rt(firstChg(k('jobNo'), k('workshop')))}>${editable
+            ? `<label class="check"><input type="checkbox" data-ef="workshop" ${at}${j.workshop ? ' checked' : ''}> Workshop</label>${j.workshop ? '' : `<input class="cell" data-ef="jobNo" ${at} value="${esc(j.jobNo)}" aria-label="Job number">`}`
+            : (j.workshop ? 'Workshop' : esc(j.jobNo))}${wasTag(firstChg(k('workshop'), k('jobNo')))}${tools}</td>
+          ${cell('customer', editable ? (j.workshop ? '–' : `<input class="cell" data-ef="customer" ${at} value="${esc(j.customer)}" aria-label="Customer">`) : esc(j.customer))}
+          <td class="timecell${rc(firstChg(k('from'), k('to')))}"${rt(firstChg(k('from'), k('to')))}>${editable
+            ? `<div class="tbox"><span class="tlabel">From</span>${timeIn('from')}</div><div class="tbox"><span class="tlabel">To</span>${timeIn('to')}</div>`
+            : `${esc(j.from)}${j.from || j.to ? ' – ' : ''}${esc(j.to)}`}${wasTag(firstChg(k('from'), k('to')))}</td>
           <td class="num"><b>${has ? fmtH(jobHours(j)) : ''}</b></td>
-          <td>${esc(assignerName(j))}</td>
-          <td class="chk">${j.callOut ? '✓' : ''}</td>
-          <td class="chk">${j.noDinner ? '✓' : ''}</td>
+          <td class="${rc(ca).trim()}"${rt(ca)}>${editable ? assignedAdminControl(j, date, i) : esc(assignerName(j))}${wasTag(ca)}</td>
+          <td class="chk${rc(k('callOut'))}"${rt(k('callOut'))}>${editable ? `<input type="checkbox" data-ef="callOut" ${at}${j.callOut ? ' checked' : ''} aria-label="Call out">` : (j.callOut ? '✓' : '')}${wasTag(k('callOut'))}</td>
+          <td class="chk${rc(k('noDinner'))}"${rt(k('noDinner'))}>${editable ? `<input type="checkbox" data-ef="noDinner" ${at}${j.noDinner ? ' checked' : ''} aria-label="No dinner">` : (j.noDinner ? '✓' : '')}${wasTag(k('noDinner'))}</td>
           ${dayCells}
-          <td class="chk">${has ? `<input type="checkbox" data-day="${date}" data-j="${i}"${j.approved ? ' checked' : ''}${draft ? ' disabled' : ''} aria-label="Approve this job">` : ''}</td>
+          <td class="chk">${has ? `<input type="checkbox" data-approve="1" ${at}${j.approved ? ' checked' : ''}${draft ? ' disabled' : ''} aria-label="Approve this job">` : ''}</td>
         </tr>`;
     }).join('');
-  }).join('');
+    const rem = removed.map(r => `<tr class="chg-row"><td colspan="11" class="chg">Removed: ${esc(jobSummary(r.job))} (${dayName(date)})</td></tr>`).join('');
+    return rows + rem;
+  };
+  $('reviewRows').innerHTML = weekDates(c.weekStart).map(dayRows).join('');
   $('reviewTotal').textContent = fmtH(sheetHours(c.days)) + ' h';
-  $('approveAll').disabled = draft;
+  $('approveAll').disabled = !editable;
   $('reopenBtn').disabled = draft;
+  $('reviewLogBox').innerHTML = logTable(c.log);
+  $('reviewLogCard').hidden = !(c.log.length || c.original);
 }
 
-async function onApproveChange(ev) {
-  const el = ev.target.closest('input[type=checkbox][data-day]');
-  if (!el || !ADM.cur) return;
-  ADM.cur.days[el.dataset.day].jobs[Number(el.dataset.j)].approved = el.checked;
-  await tsSaveReview();
+async function tsAdminSave(before, entry) {
+  const c = ADM.cur;
+  const hadOriginal = !!c.original;
+  const upd = { days: c.days, reviewedBy: ADM.s.user.uid, reviewedAt: TS(), lastEditedAt: TS() };
+  if (!hadOriginal) { c.original = before; upd.original = before; }   // keep what the employee submitted
+  const log = {
+    sheetId: c.id, userId: c.userId, employeeId: c.person.id, employeeName: c.person.displayName, weekStart: c.weekStart,
+    adminId: ADM.s.user.uid, adminName: adminName(), atISO: new Date().toISOString(), at: TS(), ...entry
+  };
+  try {
+    const b = db.batch();
+    b.update(db.collection('timesheets').doc(c.id), upd);
+    b.set(db.collection('timesheetLog').doc(), log);
+    await b.commit();
+    c.log.push(log);
+    say('reviewMsg', 'Change saved and logged.', 'ok');
+    return true;
+  } catch (err) {
+    c.days = before;
+    if (!hadOriginal) c.original = null;
+    say('reviewMsg', 'Could not save the change: ' + (err.code || err.message), 'error');
+    reportError(err, 'Editing a timesheet');
+    return false;
+  }
+}
+
+async function onReviewChange(ev) {
+  const c = ADM.cur;
+  if (!c) return;
+  const ap = ev.target.closest('input[data-approve]');
+  if (ap) {
+    c.days[ap.dataset.day].jobs[Number(ap.dataset.j)].approved = ap.checked;
+    await tsSaveReview();
+    return;
+  }
+  const el = ev.target.closest('[data-ef]');
+  if (!el || c.status !== 'in_review') return;
+  const date = el.dataset.day, f = el.dataset.ef;
+  const isDay = f === 'vanReg' || f === 'comments';
+  const jIdx = isDay ? null : Number(el.dataset.j);
+  const target = isDay ? c.days[date] : c.days[date].jobs[jIdx];
+  const oldV = target[f];
+  let newV = el.type === 'checkbox' ? el.checked : el.value;
+  if (typeof newV === 'string') newV = newV.trim();
+  if (newV === oldV) return;
+  const before = clone(c.days);
+  target[f] = newV;
+  if (!isDay) target.approved = false;   // an edited job needs approving again
+  const ok = await tsAdminSave(before, {
+    action: 'edit', date, job: isDay ? null : jIdx + 1, field: f, label: FIELD_LABELS[f],
+    oldValue: fieldText(oldV), newValue: fieldText(newV)
+  });
+  renderReview();
+}
+
+async function tsAdminAddJob(date) {
+  const c = ADM.cur;
+  if (!c || c.status !== 'in_review') return;
+  const before = clone(c.days);
+  c.days[date].jobs.push(blankJob());
+  await tsAdminSave(before, { action: 'add_job', date, job: c.days[date].jobs.length, label: 'Job row added', oldValue: '', newValue: '' });
+  renderReview();
+}
+
+async function tsAdminDelJob(date, index) {
+  const c = ADM.cur;
+  if (!c || c.status !== 'in_review') return;
+  const job = c.days[date].jobs[index];
+  if (jobHasData(job) && !confirm('Remove this job row? The employee will still be able to see the original.')) return;
+  const before = clone(c.days);
+  c.days[date].jobs.splice(index, 1);
+  if (!c.days[date].jobs.length) c.days[date].jobs.push(blankJob());
+  await tsAdminSave(before, { action: 'remove_job', date, job: index + 1, label: 'Job row removed', oldValue: jobSummary(job), newValue: '' });
+  renderReview();
 }
 
 function tsApproveAll() {
-  if (!ADM.cur) return;
+  if (!ADM.cur || ADM.cur.status !== 'in_review') return;
   adminJobs(ADM.cur.days).forEach(j => { j.approved = true; });
   tsSaveReview();
 }
@@ -616,17 +893,42 @@ async function tsSaveReview() {
   } catch (err) { say('reviewMsg', 'Could not save: ' + (err.code || err.message), 'error'); reportError(err, 'Approving'); }
 }
 
+// An approved timesheet is locked; unlocking clears the ticks so it can be edited and approved again
+async function tsUnlock() {
+  const c = ADM.cur;
+  if (!c || c.status !== 'approved' || !confirm('Remove the approval so this timesheet can be edited? You will need to approve it again.')) return;
+  Object.values(c.days).forEach(d => d.jobs.forEach(j => { j.approved = false; }));
+  const log = { sheetId: c.id, userId: c.userId, employeeId: c.person.id, employeeName: c.person.displayName, weekStart: c.weekStart,
+    adminId: ADM.s.user.uid, adminName: adminName(), atISO: new Date().toISOString(), at: TS(), action: 'unlock', label: 'Unlocked' };
+  try {
+    const b = db.batch();
+    b.update(db.collection('timesheets').doc(c.id), { days: c.days, status: 'in_review', reviewedBy: ADM.s.user.uid, reviewedAt: TS() });
+    b.set(db.collection('timesheetLog').doc(), log);
+    await b.commit();
+    c.status = 'in_review'; c.log.push(log);
+    renderReview();
+  } catch (err) { say('reviewMsg', 'Could not unlock: ' + (err.code || err.message), 'error'); }
+}
+
+// Sending back lets the employee edit again. What they had submitted is kept in the log before it is cleared.
 async function tsReopen() {
   const c = ADM.cur;
   if (!c || !confirm('Send this timesheet back to the employee to edit? Approvals will be cleared.')) return;
+  const snapshot = clone(c.days);
   Object.values(c.days).forEach(d => d.jobs.forEach(j => { j.approved = false; }));
+  const log = { sheetId: c.id, userId: c.userId, employeeId: c.person.id, employeeName: c.person.displayName, weekStart: c.weekStart,
+    adminId: ADM.s.user.uid, adminName: adminName(), atISO: new Date().toISOString(), at: TS(), action: 'send_back', label: 'Sent back', snapshot };
   try {
-    await db.collection('timesheets').doc(c.id).update({ days: c.days, status: 'draft', reviewedBy: ADM.s.user.uid, reviewedAt: TS() });
+    const b = db.batch();
+    b.update(db.collection('timesheets').doc(c.id), { days: c.days, status: 'draft', original: null, reviewedBy: ADM.s.user.uid, reviewedAt: TS() });
+    b.set(db.collection('timesheetLog').doc(), log);
+    await b.commit();
     await renderAdminWeek();
   } catch (err) { say('reviewMsg', 'Could not reopen: ' + (err.code || err.message), 'error'); }
 }
 
 function tsBackToList() { renderAdminWeek(); }
+
 
 /* ---- drop-down options and week numbering (admin page) ---- */
 

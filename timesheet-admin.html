@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Review timesheets</title>
-  <link rel="stylesheet" href="assets/style.css?v=11">
+  <link rel="stylesheet" href="assets/style.css?v=12">
 </head>
 
 <body data-page="ts-admin">
@@ -35,7 +35,7 @@
         <h2>Timesheets for this week</h2>
         <p id="summary" class="summary"></p>
         <div class="table-wrap">
-          <table>
+          <table class="stack">
             <thead>
               <tr>
                 <th scope="col">Employee</th>
@@ -112,10 +112,20 @@
         <p class="week-total">Total for the week: <b id="reviewTotal">0 h</b></p>
         <div class="toolbar">
           <button type="button" id="approveAll" data-action="ts-approve-all">Approve all jobs</button>
+          <button type="button" id="unlockBtn" data-action="ts-unlock" hidden>Unlock to edit</button>
           <button type="button" id="reopenBtn" class="ghost" data-action="ts-reopen">Send back to employee</button>
           <button type="button" class="ghost" data-action="ts-back">← Back to the list</button>
         </div>
         <p id="reviewMsg" class="note" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="card" id="reviewLogCard" hidden>
+        <h2>Change log</h2>
+        <p class="lead">
+          Everything changed on this timesheet since it was submitted. The employee can see these changes and their original timesheet.
+          Changed boxes are shown in <span class="chg-text">red</span>.
+        </p>
+        <div id="reviewLogBox"></div>
       </section>
     </div>
   </main>
@@ -123,9 +133,9 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=11"></script>
-  <script src="assets/app.js?v=11"></script>
-  <script src="assets/timesheet.js?v=11"></script>
+  <script src="assets/config.js?v=12"></script>
+  <script src="assets/app.js?v=12"></script>
+  <script src="assets/timesheet.js?v=12"></script>
 </body>
 
 </html>

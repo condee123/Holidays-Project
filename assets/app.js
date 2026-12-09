@@ -8,7 +8,7 @@ const auth = firebase.auth();
 const db = firebase.firestore();
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '11';
+const APP_VERSION = '12';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const homeFor = role => (role === 'admin' ? 'admin.html' : role === 'display' ? 'calendar.html' : 'employee.html');
@@ -1398,6 +1398,18 @@ function fileMismatch() {
   document.body.prepend(bar);
   return true;
 }
+
+// On a phone, tables with class "stack" turn into cards. Each cell gets its column heading as a label.
+function labelStackedTables(root) {
+  (root || document).querySelectorAll('table.stack').forEach(t => {
+    const heads = [...t.querySelectorAll('thead th')].map(th => th.textContent.trim());
+    t.querySelectorAll('tbody tr').forEach(tr => {
+      [...tr.children].forEach((td, i) => { if (!td.dataset.label && heads[i] && !td.classList.contains('empty')) td.dataset.label = heads[i]; });
+    });
+  });
+}
+new MutationObserver(() => labelStackedTables()).observe(document.body, { childList: true, subtree: true });
+labelStackedTables();
 
 document.body.insertAdjacentHTML('beforeend', `<footer class="ver">Version ${APP_VERSION}</footer>`);
 

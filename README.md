@@ -2,7 +2,14 @@
 
 Static site for GitHub Pages + Firebase Authentication + Cloud Firestore. All data comes from `Company_Holiday_Tracker.xlsx` via the one-time setup button on the sign-in page.
 
-## Weekly Planner (new, version 11)
+## Version 12: timesheet and phone update
+* **Holidays on the timesheet:** approved holidays show on the day they are booked (green label); requests still waiting for approval show as "awaiting approval". A week that is only holiday can be submitted.
+* **Workshop:** each job row has a Workshop tick. It needs no job number or customer.
+* **Admin editing:** an admin can edit any box of a timesheet that is In review (opening a submitted timesheet starts the review). Approved timesheets are locked until "Unlock to edit". Every change is saved straight away.
+* **Red changes and the log:** boxes changed by an admin are red, with "was: ..." underneath. Each change is written to the `timesheetLog` collection (who, when, old value, new value). The employee sees the same red boxes, the change log, and a "Show my original timesheet" button. The original is the copy stored when the admin first edited; "Send back to employee" clears it, and keeps a full copy inside its log entry.
+* **Phones:** timesheet entry is one card per day with hour and minute drop-downs; the holiday pages, home and lists stack into cards on small screens. Publish the new `firestore.rules` (adds `timesheetLog`).
+
+## Weekly Planner (version 11)
 Replaces the Excel "Weekly Work Planner". `home.html` shows a third tile.
 
 | File | Purpose |

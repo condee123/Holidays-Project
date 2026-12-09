@@ -99,9 +99,19 @@ service cloud.firestore {
             && resource.data.userId == request.auth.uid
             && request.resource.data.userId == request.auth.uid
             && request.resource.data.weekStart == resource.data.weekStart
+            // the copy of what the employee originally submitted can only be written by an admin
+            && request.resource.data.get('original', null) == resource.data.get('original', null)
             && resource.data.status in ['draft', 'submitted']
             && request.resource.data.status in ['draft', 'submitted']);
       allow delete: if isAdmin();
+    }
+
+    // timesheetLog/{id}: every change an admin makes to a submitted timesheet. Append-only;
+    // the employee it belongs to can read it, admins can read and add to it.
+    match /timesheetLog/{id} {
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isAdmin();
+      allow update, delete: if false;
     }
 
     // plannerRows/{weekStart_employeeId}: one document per planned person per week.

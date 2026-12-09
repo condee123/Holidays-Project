@@ -399,3 +399,128 @@ table.planner tbody tr td.clash { box-shadow: inset 0 0 0 3px #7a1fa2; }
   .topbar, .week-head button, .jump, .toolbar { display: none; }
   table.planner { min-width: 0; }
 }
+
+/* ==========================================================================
+   Timesheet entry as day cards, holidays, admin changes in red
+   ========================================================================== */
+
+.days { display: grid; gap: 14px; }
+.dayc { border: 1px solid var(--border); border-radius: 12px; background: #fff; overflow: hidden; }
+.dayc.weekend { background: #fafbfd; }
+.dayc.on-holiday { border-color: #00b050; box-shadow: inset 4px 0 0 #00b050; }
+.dayh { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 14px; background: #f1f4f9; font-size: 1.05rem; }
+.dayh .dayhours { margin-left: auto; font-size: .9rem; }
+
+.hol { display: inline-block; padding: 2px 10px; border-radius: 999px; background: #00b050; color: #fff; font-size: .8rem; font-weight: 700; }
+.hol.pending { background: #fff4d6; color: #93370d; border: 1px dashed #d99a2b; }
+
+.jobc, .dayf {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px 14px;
+  align-items: start;
+  padding: 12px 14px;
+  border-top: 1px solid #e6ebf2;
+}
+.jobc:first-of-type { border-top: 0; }
+.jf { min-width: 0; }
+.jf .jl { display: block; font-size: .8rem; font-weight: 600; color: var(--muted); margin-bottom: 3px; }
+.jf .cell { width: 100%; min-width: 0; margin: 0; padding: 9px 10px; }
+.jf .cell.other { margin-top: 6px; }
+.jf-wide { grid-column: 1 / -1; }
+.jf-ws, .jf-checks { align-self: center; }
+.jf-checks { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.jf-checks .was { flex-basis: 100%; }
+.hint-inline { font-weight: 400; color: var(--muted); font-size: .85rem; margin-left: 4px; }
+label.check { cursor: pointer; }
+label.check input[type="checkbox"] { width: 22px; height: 22px; margin-right: 10px; flex: none; }
+
+.t { display: flex; align-items: center; gap: 4px; }
+.t .cell { width: 100%; padding-left: 8px; padding-right: 4px; }
+.jf-t { min-width: 0; }
+.rowtools { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 0; }
+.rowtools button { padding: 8px 14px; font-size: .9rem; line-height: 1.2; }
+
+/* Changes made by an administrator are shown in red */
+.chg, .chg-text { color: #c00000; }
+.chg input, .chg select, .chg textarea, .chg.cell, td.chg input, td.chg select, td.chg textarea, .chg .cell { color: #c00000; border-color: #c00000; background: #fff5f5; font-weight: 600; }
+.chg label.check, label.check.chg { color: #c00000; font-weight: 700; }
+.chg-row { background: #fff5f5; }
+.was { display: block; color: #c00000; font-size: .78rem; margin-top: 2px; }
+.removed { margin: 0; padding: 8px 14px; border-top: 1px solid #f3c4c4; background: #fff5f5; font-weight: 600; }
+td.chg { color: #c00000; }
+s { color: #98a2b3; }
+
+#originalBox { margin-top: 12px; padding-top: 8px; border-top: 1px dashed var(--border); }
+#originalBox h3 { margin: 0 0 8px; font-size: 1.05rem; }
+
+/* Admin review table: inputs fit their cells */
+table.sheet td .cell.tin { min-width: 7.5em; }
+table.sheet td .check { white-space: nowrap; }
+table.sheet.ro { min-width: 0; }
+
+/* ==========================================================================
+   Phones
+   ========================================================================== */
+
+@media (max-width: 650px) {
+  body { font-size: 16px; }
+  main { margin: 14px auto 24px; padding: 0 12px; }
+  h1 { font-size: 1.5rem; }
+  .topbar { padding: 10px 14px; gap: 8px; }
+  .topbar nav { gap: 4px 14px; }
+  .topbar nav a, .topbar nav button { padding: 6px 0; }
+  .card { padding: 14px 12px; margin: 14px 0; border-radius: 12px; }
+
+  /* easy to tap, and 16px text stops the phone zooming in when a box is selected */
+  input, select, textarea { font-size: 16px; min-height: 46px; padding: 10px; }
+  input[type="checkbox"], label.check input[type="checkbox"] { min-height: 0; width: 24px; height: 24px; }
+  textarea { min-height: 70px; }
+  button { min-height: 46px; padding: 10px 16px; }
+  button.small { min-height: 40px; }
+  .toolbar button, form button[type="submit"] { flex: 1 1 100%; width: 100%; }
+
+  .week-head { gap: 8px; justify-content: space-between; }
+  .week-head .week-title { order: -1; flex: 1 1 100%; min-width: 0; }
+  .week-head > button { flex: 1 1 0; }
+  .week-head .jump { margin-left: 0; flex: 1 1 100%; }
+  .week-title strong { font-size: 1.1rem; }
+
+  .form-grid { grid-template-columns: 1fr; }
+  fieldset.range { grid-template-columns: 1fr; }
+
+  .tiles { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tile { padding: 10px 12px; }
+  .tile .value { font-size: 1.4rem; }
+  .projects { grid-template-columns: 1fr; }
+  .project { padding: 20px; }
+
+  /* timesheet day cards: one field per line, times side by side */
+  .jobc, .dayf { grid-template-columns: 1fr 1fr; padding: 12px; }
+  .jobc > .jf, .dayf > .jf { grid-column: 1 / -1; }
+  .jobc > .jf-t { grid-column: span 1; }
+  .dayh { padding: 10px 12px; }
+  .rowtools button { flex: 1 1 0; }
+
+  /* tables become cards */
+  table.stack, table.stack tbody, table.stack tr, table.stack td { display: block; width: 100%; }
+  table.stack thead { display: none; }
+  table.stack tr { margin: 0 0 12px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+  table.stack td { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid #f0f2f6; text-align: right; word-break: break-word; }
+  table.stack td:last-child { border-bottom: 0; }
+  table.stack td::before { content: attr(data-label); flex: none; max-width: 42%; font-weight: 600; color: var(--muted); text-align: left; }
+  table.stack td:not([data-label])::before { content: none; }
+  table.stack td.empty { display: block; text-align: center; }
+  table.stack td button { min-height: 40px; }
+
+  /* the administrator's editing table scrolls sideways on a phone */
+  table.sheet:not(.stack) { min-width: 980px; }
+  .week-total { font-size: 1.05rem; }
+
+  /* planner and calendar stay usable by scrolling or small cells */
+  .cal-nav strong { min-width: 8em; }
+}
+
+@media (max-width: 380px) {
+  .tiles { grid-template-columns: 1fr; }
+}
