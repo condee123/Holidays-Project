@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en-GB">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Weekly planner</title>
+  <link rel="stylesheet" href="assets/style.css?v=11">
+</head>
+
+<body data-page="pl-view">
+  <header class="topbar">
+    <a class="brand" href="home.html">Weekly Planner</a>
+    <nav id="nav" aria-label="Main"></nav>
+  </header>
+
+  <main>
+    <h1>Weekly planner</h1>
+
+    <section class="card">
+      <div class="week-head">
+        <button type="button" class="ghost" data-action="pl-prev" aria-label="Previous week">←</button>
+        <div class="week-title">
+          <strong id="weekTitle"></strong>
+          <div id="weekSub" class="lead"></div>
+        </div>
+        <button type="button" class="ghost" data-action="pl-next" aria-label="Next week">→</button>
+        <button type="button" class="ghost small" data-action="pl-now">This week</button>
+        <label class="jump" for="plJump">Go to week of
+          <input id="plJump" type="date">
+        </label>
+      </div>
+      <p class="plan-status">
+        <span id="modeNote" class="lead"></span>
+        <span id="saveInd" class="note" role="status" aria-live="polite"></span>
+      </p>
+    </section>
+
+    <section class="card">
+      <div class="table-wrap">
+        <table class="planner">
+          <thead id="plHead"></thead>
+          <tbody id="plBody">
+            <tr><td colspan="15" class="empty">Loading the planner…</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="legend">
+        <span><i class="swatch" style="background:#c00000"></i>Busy all week (row), or Off Shift</span>
+        <span><i class="swatch" style="background:#ffc000"></i>College</span>
+        <span><i class="swatch" style="background:#00b050"></i>Holiday (approved)</span>
+        <span><i class="swatch swatch-pending"></i>Holiday request waiting for approval</span>
+        <span><i class="swatch swatch-clash"></i>Job booked on an approved holiday</span>
+      </p>
+    </section>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="assets/config.js?v=11"></script>
+  <script src="assets/app.js?v=11"></script>
+  <script src="assets/planner.js?v=11"></script>
+</body>
+
+</html>

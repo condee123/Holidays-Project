@@ -1,0 +1,391 @@
+/* ==========================================================================
+   Weekly Planner – loads after app.js and reuses its helpers
+   (db, guard, say, esc, iso, normEmp, byName, ACTIONS, INIT, date helpers …)
+   ========================================================================== */
+
+Object.assign(EXPECTED_PAGE, { 'planner.html': 'pl-view', 'planner-people.html': 'pl-people' });
+Object.assign(INIT, { 'pl-view': initPlanner, 'pl-people': initPlannerPeople });
+Object.assign(ACTIONS, {
+  'pl-prev': () => plGoWeek(addDays(PL.weekStart, -7)),
+  'pl-next': () => plGoWeek(addDays(PL.weekStart, 7)),
+  'pl-now': () => plGoWeek(mondayOf(iso(new Date()))),
+  'pl-import': plImport,
+  'pl-grant-view': plGrantView,
+  'pl-all-on': () => plSetAllListed(true),
+  'pl-all-off': () => plSetAllListed(false)
+});
+
+/* ---------- conditional formatting copied from the Excel planner ----------
+   1. A row turns dark red (C00000) when Monday to Friday Site Name are all filled in ("busy all week").
+   2. A cell that says Off Shift is dark red with white text, College is amber (FFC000),
+      Holiday is green (00B050). These win over the red row. Matching ignores capitals and spaces.
+   The colours themselves are in style.css (.busy, .v-off, .v-college, .v-holiday). */
+
+const PL_VALUE_CLASSES = [
+  { value: 'off shift', cls: 'v-off' },
+  { value: 'college', cls: 'v-college' },
+  { value: 'holiday', cls: 'v-holiday' }
+];
+const plValueClass = v => { const t = String(v || '').trim().toLowerCase(); const r = PL_VALUE_CLASSES.find(x => x.value === t); return r ? r.cls : ''; };
+
+const PL = {
+  weekStart: mondayOf(iso(new Date())), s: null, canEdit: false, set: null,
+  people: [], rows: {}, holidays: [], rota: {}, saves: new Map(), timer: null
+};
+
+const plVal = (emp, date, f) => ((PL.rows[emp] && PL.rows[emp][date] && PL.rows[emp][date][f]) || '');
+const plRotaWeek = ws => {
+  const ref = mondayOf((PL.set && PL.set.rotationRef) || '2027-01-04');
+  const n = Math.round((parseDate(ws) - parseDate(ref)) / (7 * DAY_MS));
+  return ((n % 2) + 2) % 2 === 0 ? 'W1' : 'W2';
+};
+
+/* ==========================================================================
+   Planner page
+   ========================================================================== */
+
+async function initPlanner() {
+  const s = await guard();
+  if (!s) return;
+  const level = s.p.role === 'admin' ? 'edit' : (s.p.plannerAccess || 'none');
+  if (level !== 'view' && level !== 'edit') { location.href = 'home.html'; return; }
+  PL.s = s;
+  PL.canEdit = level === 'edit';
+  PL.set = await getSettings();
+  $('modeNote').textContent = PL.canEdit ? 'You can edit this planner. Every change is saved as you type.' : 'View only.';
+  $('plBody').addEventListener('input', plOnEdit);
+  $('plBody').addEventListener('change', plOnEdit);
+  $('plJump').onchange = () => { if ($('plJump').value) plGoWeek(mondayOf($('plJump').value)); };
+  window.addEventListener('pagehide', () => { plFlush(); });
+  await plLoad();
+  PL.timer = setInterval(plPoll, 90000);   // pick up other people's changes
+}
+
+async function plGoWeek(ws) {
+  await plFlush();
+  PL.weekStart = ws;
+  await plLoad();
+}
+
+async function plPoll() {
+  const active = document.activeElement;
+  if (PL.saves.size || (active && active.matches && active.matches('#plBody input'))) return;
+  plLoad();
+}
+
+async function plLoad() {
+  const ws = PL.weekStart, end = addDays(ws, 6);
+  $('plJump').value = ws;
+  $('weekTitle').textContent = `Week commencing ${dayName(ws)} ${dateGB(ws)}`;
+  $('weekSub').textContent = `Rota week ${plRotaWeek(ws)}`;
+  try {
+    const [roster, rows, cal, rota] = await Promise.all([
+      db.doc('settings/planner').get(),
+      db.collection('plannerRows').where('weekStart', '==', ws).get(),
+      db.collection('calendarEntries').where('startDate', '<=', end).get(),
+      getRota(ws, end).catch(() => ({}))
+    ]);
+    PL.people = (roster.exists && Array.isArray(roster.data().rows) ? roster.data().rows : [])
+      .slice().sort((a, b) => (a.order - b.order) || String(a.name).localeCompare(String(b.name)));
+    PL.rows = {};
+    rows.docs.forEach(d => { const x = d.data(); PL.rows[x.employeeId] = x.days || {}; });
+    PL.holidays = cal.docs.map(d => d.data()).filter(x => x.endDate >= ws);
+    PL.rota = rota;
+  } catch (err) {
+    $('plBody').innerHTML = `<tr><td colspan="15" class="note--error">Could not load the planner: ${esc(err.message)}</td></tr>`;
+    reportError(err, 'Weekly planner');
+    return;
+  }
+  plRender();
+}
+
+// Holiday or rest day that applies to a person on a date (shown even when the cell is empty)
+function plOverlay(person, date) {
+  const hol = PL.holidays.filter(h => h.employeeId === person.id && h.startDate <= date && h.endDate >= date);
+  const approved = hol.find(h => h.status === 'approved');
+  if (approved) return { kind: 'holiday', label: !approved.session || approved.session === 'FULL' ? 'Holiday' : 'Holiday ' + approved.session };
+  if (hol.find(h => h.status === 'pending')) return { kind: 'pending', label: 'Holiday (pending)' };
+  const r = PL.rota[date];
+  if (r && !isWeekend(date) && !r.bankHoliday && ((person.team === 'Team 1' && r.team1Off) || (person.team === 'Team 2' && r.team2Off))) return { kind: 'rest', label: 'Off Shift' };
+  return null;
+}
+
+function plRender() {
+  const dates = weekDates(PL.weekStart);
+  $('plHead').innerHTML = `
+    <tr>
+      <th rowspan="2" class="pl-name">Name</th>
+      ${dates.map(d => `<th colspan="2" class="pl-day${isWeekend(d) ? ' weekend' : ''}">${dayName(d)}<br><small>${shortDate(d)}</small></th>`).join('')}
+    </tr>
+    <tr>${dates.map(d => `<th class="pl-sub${isWeekend(d) ? ' weekend' : ''}">Job No</th><th class="pl-sub${isWeekend(d) ? ' weekend' : ''}">Site Name</th>`).join('')}</tr>`;
+
+  $('plBody').innerHTML = PL.people.map(p => `
+    <tr data-emp="${esc(p.id)}">
+      <td class="pl-name">${esc(p.name)}</td>
+      ${dates.map(d => {
+        const wk = isWeekend(d) ? ' weekend' : '';
+        const ov = plOverlay(p, d);
+        const base = `data-emp="${esc(p.id)}" data-date="${d}"`;
+        if (PL.canEdit) {
+          return `<td class="pl-job${wk}" ${base}><input ${base} data-f="job" value="${esc(plVal(p.id, d, 'job'))}" aria-label="${esc(p.name)} ${dayName(d)} job number"></td>
+                  <td class="pl-site${wk}" ${base}><input ${base} data-f="site" value="${esc(plVal(p.id, d, 'site'))}" placeholder="${ov ? esc(ov.label) : ''}" aria-label="${esc(p.name)} ${dayName(d)} site name"></td>`;
+        }
+        return `<td class="pl-job${wk}" ${base}>${esc(plVal(p.id, d, 'job'))}</td>
+                <td class="pl-site${wk}" ${base}>${esc(plVal(p.id, d, 'site') || (ov ? ov.label : ''))}</td>`;
+      }).join('')}
+    </tr>`).join('') || '<tr><td colspan="15" class="empty">Nobody is on the planner yet. An administrator can choose the rows on the Planner setup page.</td></tr>';
+
+  document.querySelectorAll('#plBody tr[data-emp]').forEach(plPaint);
+}
+
+// Applies the conditional formatting to one row, using what is typed plus holiday / rest-day information
+function plPaint(tr) {
+  const emp = tr.dataset.emp;
+  const person = PL.people.find(p => p.id === emp);
+  if (!person) return;
+  let filled = 0;
+  weekDates(PL.weekStart).forEach((d, i) => {
+    const job = tr.querySelector(`td.pl-job[data-date="${d}"]`);
+    const site = tr.querySelector(`td.pl-site[data-date="${d}"]`);
+    const typedJob = plVal(emp, d, 'job'), typedSite = plVal(emp, d, 'site');
+    const ov = plOverlay(person, d);
+    const siteValue = typedSite.trim() || (ov && ov.kind !== 'pending' ? ov.label : '');
+    if (i < 5 && siteValue) filled++;
+
+    PL_VALUE_CLASSES.forEach(r => { job.classList.remove(r.cls); site.classList.remove(r.cls); });
+    ['v-pending', 'clash'].forEach(c => site.classList.remove(c));
+    site.removeAttribute('title');
+
+    const jobClass = plValueClass(typedJob);
+    if (jobClass) job.classList.add(jobClass);
+    let siteClass = plValueClass(typedSite);
+    if (!typedSite.trim() && ov) siteClass = ov.kind === 'holiday' ? 'v-holiday' : ov.kind === 'rest' ? 'v-off' : '';
+    if (siteClass) site.classList.add(siteClass);
+    if (!typedSite.trim() && ov && ov.kind === 'pending') { site.classList.add('v-pending'); site.title = 'Holiday request waiting for approval'; }
+    // Something is booked on a day the person is on approved holiday
+    if (typedSite.trim() && ov && ov.kind === 'holiday' && plValueClass(typedSite) !== 'v-holiday') {
+      site.classList.add('clash');
+      site.title = `${person.name} is on approved holiday this day`;
+    }
+  });
+  tr.classList.toggle('busy', filled === 5);   // busy all week
+}
+
+/* ---- editing ---- */
+
+function plOnEdit(ev) {
+  const el = ev.target.closest('input[data-f]');
+  if (!el || !PL.canEdit) return;
+  const { emp, date, f } = el.dataset;
+  PL.rows[emp] = PL.rows[emp] || {};
+  PL.rows[emp][date] = PL.rows[emp][date] || { job: '', site: '' };
+  PL.rows[emp][date][f] = el.value;
+  plPaint(el.closest('tr'));
+  plQueueSave(emp, date, ev.type === 'change');
+}
+
+function plQueueSave(emp, date, now) {
+  const key = `${PL.weekStart}|${emp}|${date}`;
+  const entry = PL.saves.get(key) || { ws: PL.weekStart, emp, date };
+  clearTimeout(entry.timer);
+  entry.timer = setTimeout(() => plSave(key), now ? 0 : 600);
+  PL.saves.set(key, entry);
+  say('saveInd', 'Saving…');
+}
+
+async function plSave(key) {
+  const entry = PL.saves.get(key);
+  if (!entry) return;
+  PL.saves.delete(key);
+  const person = PL.people.find(p => p.id === entry.emp);
+  const cell = (PL.rows[entry.emp] && PL.rows[entry.emp][entry.date]) || { job: '', site: '' };
+  try {
+    await db.collection('plannerRows').doc(`${entry.ws}_${entry.emp}`).set({
+      weekStart: entry.ws, employeeId: entry.emp, userId: (person && person.userId) || '',
+      days: { [entry.date]: { job: cell.job || '', site: cell.site || '' } }, updatedAt: TS()
+    }, { merge: true });
+    say('saveInd', 'All changes saved at ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '.', 'ok');
+  } catch (err) {
+    PL.saves.set(key, entry);
+    say('saveInd', 'Not saved yet: ' + (err.code || err.message), 'error');
+  }
+}
+
+async function plFlush() {
+  const keys = [...PL.saves.keys()];
+  keys.forEach(k => clearTimeout(PL.saves.get(k).timer));
+  await Promise.all(keys.map(plSave));
+}
+
+/* ==========================================================================
+   Planner setup (admin): who is on the planner, who can see or edit it, Excel import
+   ========================================================================== */
+
+let PLP = { people: [], profiles: {} };
+
+async function initPlannerPeople() {
+  const s = await guard({ admin: true });
+  if (!s) return;
+  $('plpRows').addEventListener('change', plpOnChange);
+  await plpRender();
+}
+
+async function plpRender() {
+  try {
+    const [es, ps] = await Promise.all([db.collection('employees').get(), db.collection('profiles').get()]);
+    PLP.people = es.docs.map(d => normEmp(d.id, d.data())).filter(x => x.hasName)
+      .sort((a, b) => (a.plannerOrder - b.plannerOrder) || a.displayName.localeCompare(b.displayName));
+    PLP.profiles = Object.fromEntries(ps.docs.map(d => [d.id, d.data()]));
+  } catch (err) {
+    $('plpRows').innerHTML = `<tr><td colspan="5" class="note--error">Could not load employees: ${esc(err.message)}</td></tr>`;
+    reportError(err, 'Planner setup');
+    return;
+  }
+  $('plpRows').innerHTML = PLP.people.map(p => {
+    const access = (PLP.profiles[p.userId] && PLP.profiles[p.userId].plannerAccess) || 'none';
+    const admin = PLP.profiles[p.userId] && PLP.profiles[p.userId].role === 'admin';
+    return `
+    <tr data-id="${esc(p.id)}">
+      <td><b>${esc(p.displayName)}</b>${admin ? ' <span class="pill admin">admin</span>' : ''}</td>
+      <td>${esc(p.team)}</td>
+      <td class="chk"><input type="checkbox" data-pl="listed"${p.plannerListed ? ' checked' : ''} aria-label="${esc(p.displayName)} is a row on the planner"></td>
+      <td class="chk"><input class="cell num" type="number" min="1" step="1" data-pl="order" value="${p.plannerListed && p.plannerOrder < 9999 ? p.plannerOrder : ''}" aria-label="Row order"></td>
+      <td>
+        <select class="cell" data-pl="access" aria-label="Planner access for ${esc(p.displayName)}"${p.userId && !admin ? '' : ' disabled'}>
+          <option value="none"${access === 'none' ? ' selected' : ''}>No access</option>
+          <option value="view"${access === 'view' ? ' selected' : ''}>View</option>
+          <option value="edit"${access === 'edit' ? ' selected' : ''}>View and edit</option>
+        </select>
+      </td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="5" class="empty">No employees found.</td></tr>';
+  const n = PLP.people.filter(p => p.plannerListed).length;
+  $('plpCount').textContent = `${n} of ${PLP.people.length} employees are rows on the planner`;
+}
+
+// The planner's row list lives in settings/planner so people who can view the planner can read it
+async function plSaveRoster() {
+  const rows = PLP.people.filter(p => p.plannerListed)
+    .map(p => ({ id: p.id, name: p.displayName, team: p.team, userId: p.userId || '', order: p.plannerOrder }))
+    .sort((a, b) => (a.order - b.order) || a.name.localeCompare(b.name));
+  await db.doc('settings/planner').set({ rows, updatedAt: TS() });
+}
+
+async function plpOnChange(ev) {
+  const el = ev.target.closest('[data-pl]');
+  const tr = ev.target.closest('tr[data-id]');
+  if (!el || !tr) return;
+  const p = PLP.people.find(x => x.id === tr.dataset.id);
+  try {
+    if (el.dataset.pl === 'listed') {
+      p.plannerListed = el.checked;
+      await db.collection('employees').doc(p.id).update({ plannerListed: el.checked });
+      await plSaveRoster();
+    } else if (el.dataset.pl === 'order') {
+      p.plannerOrder = el.value === '' ? 9999 : Math.max(1, Math.round(Number(el.value)));
+      await db.collection('employees').doc(p.id).update({ plannerOrder: p.plannerOrder });
+      await plSaveRoster();
+    } else if (el.dataset.pl === 'access') {
+      await db.collection('profiles').doc(p.userId).update({ plannerAccess: el.value });
+      PLP.profiles[p.userId] = { ...(PLP.profiles[p.userId] || {}), plannerAccess: el.value };
+    }
+    say('plpNote', 'Saved.', 'ok');
+    const n = PLP.people.filter(x => x.plannerListed).length;
+    $('plpCount').textContent = `${n} of ${PLP.people.length} employees are rows on the planner`;
+  } catch (err) { say('plpNote', 'Could not save: ' + (err.code || err.message), 'error'); reportError(err, 'Planner setup'); }
+}
+
+async function plSetAllListed(on) {
+  try {
+    for (let i = 0; i < PLP.people.length; i += 400) {
+      const batch = db.batch();
+      PLP.people.slice(i, i + 400).forEach(p => { p.plannerListed = on; batch.update(db.collection('employees').doc(p.id), { plannerListed: on }); });
+      await batch.commit();
+    }
+    await plSaveRoster();
+    await plpRender();
+    say('plpNote', on ? 'Everyone is now a row on the planner.' : 'The planner has no rows now.', 'ok');
+  } catch (err) { say('plpNote', 'Could not save: ' + (err.code || err.message), 'error'); }
+}
+
+async function plGrantView() {
+  const targets = PLP.people.filter(p => p.plannerListed && p.userId && !(PLP.profiles[p.userId] && PLP.profiles[p.userId].role === 'admin')
+    && !['view', 'edit'].includes((PLP.profiles[p.userId] || {}).plannerAccess));
+  if (!targets.length) return say('plpNote', 'Everyone on the planner already has access.', 'ok');
+  if (!confirm(`Give ${targets.length} people on the planner View access?`)) return;
+  try {
+    const batch = db.batch();
+    targets.forEach(p => batch.update(db.collection('profiles').doc(p.userId), { plannerAccess: 'view' }));
+    await batch.commit();
+    await plpRender();
+    say('plpNote', `${targets.length} people can now view the planner.`, 'ok');
+  } catch (err) { say('plpNote', 'Could not save: ' + (err.code || err.message), 'error'); }
+}
+
+/* ---- import from the Excel planner ---- */
+
+const PL_ALIASES = { 'tom sweller': 'tom sewell', 'dan watts': 'daniel watt', 'dan watt': 'daniel watt' };
+const plKey = n => { const k = String(n).replace(/\s+/g, ' ').trim().toLowerCase(); return PL_ALIASES[k] || k; };
+
+function plLoadScript(src) {
+  return new Promise((resolve, reject) => {
+    const el = document.createElement('script');
+    el.src = src;
+    el.onload = resolve;
+    el.onerror = () => reject(new Error('Could not load ' + src + ' – upload it next to app.js.'));
+    document.head.appendChild(el);
+  });
+}
+
+async function plImport() {
+  const btn = document.querySelector('[data-action="pl-import"]');
+  const from = $('importFrom').value;
+  if (!confirm('Import the weekly planner from the Excel file?\n\nThis fills in the planner weeks from the chosen date and makes the people on the latest Excel sheet rows on the planner. Cells you have already typed on the site for those weeks are overwritten by the Excel values.')) return;
+  btn.disabled = true;
+  $('plImportLog').innerHTML = '';
+  const log = (t, cls) => { const li = document.createElement('li'); li.textContent = t; if (cls) li.className = cls; $('plImportLog').appendChild(li); };
+  try {
+    log('Loading the Excel data…');
+    if (!window.PLANNER_SEED) await plLoadScript('assets/planner-seed.js?v=' + APP_VERSION);
+    const seed = window.PLANNER_SEED;
+
+    const es = await db.collection('employees').get();
+    const byKey = {};
+    es.docs.map(d => normEmp(d.id, d.data())).filter(x => x.hasName).forEach(e => { byKey[plKey(e.displayName)] = e; });
+
+    // 1. Rows on the planner, in the order of the latest sheet
+    const listed = []; const missing = [];
+    seed.order.forEach((name, i) => { const e = byKey[plKey(name)]; if (e) listed.push({ e, order: i + 1 }); else missing.push(name); });
+    const b0 = db.batch();
+    listed.forEach(x => b0.update(db.collection('employees').doc(x.e.id), { plannerListed: true, plannerOrder: x.order }));
+    await b0.commit();
+    log(`✓ ${listed.length} people set as rows on the planner` + (missing.length ? ` (not found in the employee list: ${missing.join(', ')})` : ''));
+
+    // 2. Weeks
+    const weeks = Object.keys(seed.weeks).filter(w => from === 'all' || w >= from);
+    let writes = 0, skippedNames = new Set(), batch = db.batch(), inBatch = 0;
+    for (const ws of weeks) {
+      for (const [name, cells] of Object.entries(seed.weeks[ws])) {
+        const e = byKey[plKey(name)];
+        if (!e) { skippedNames.add(name); continue; }
+        const days = {};
+        weekDates(ws).forEach((d, i) => { const job = cells[i * 2], site = cells[i * 2 + 1]; if (job || site) days[d] = { job, site }; });
+        if (!Object.keys(days).length) continue;
+        batch.set(db.collection('plannerRows').doc(`${ws}_${e.id}`), { weekStart: ws, employeeId: e.id, userId: e.userId || '', days, updatedAt: TS() }, { merge: true });
+        writes++; inBatch++;
+        if (inBatch >= 400) { await batch.commit(); batch = db.batch(); inBatch = 0; log(`… ${writes} rows written`); }
+      }
+    }
+    if (inBatch) await batch.commit();
+    log(`✓ ${weeks.length} weeks imported (${writes} rows)`);
+    if (skippedNames.size) log(`Skipped rows for people who are not in the employee list: ${[...skippedNames].join(', ')}`, 'skip');
+
+    // 3. Row list for people who can view the planner
+    await plpRender();
+    await plSaveRoster();
+    log('✓ Planner row list saved. Now choose who can view or edit the planner in the table above.', 'done');
+  } catch (err) {
+    log('✗ ' + (err.code || '') + ' ' + err.message, 'err');
+    reportError(err, 'Planner import');
+  } finally { btn.disabled = false; }
+}

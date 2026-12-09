@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en-GB">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Planner setup</title>
+  <link rel="stylesheet" href="assets/style.css?v=11">
+</head>
+
+<body data-page="pl-people">
+  <header class="topbar">
+    <a class="brand" href="home.html">Weekly Planner · Admin</a>
+    <nav id="nav" aria-label="Main"></nav>
+  </header>
+
+  <main>
+    <h1>Planner setup</h1>
+    <p class="lead">
+      Choose which employees are rows on the planner, the order of the rows, and who can open it.
+      <b>View</b> lets someone read the planner, <b>View and edit</b> lets them change it.
+      Administrators can always view and edit.
+    </p>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Rows and access</h2>
+        <span id="plpCount" class="lead"></span>
+      </div>
+      <div class="toolbar">
+        <button type="button" class="ghost" data-action="pl-all-on">Put everyone on the planner</button>
+        <button type="button" class="ghost" data-action="pl-all-off">Remove everyone</button>
+        <button type="button" class="ghost" data-action="pl-grant-view">Give View access to everyone on the planner</button>
+      </div>
+      <p id="plpNote" class="note" role="status" aria-live="polite"></p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Team</th>
+              <th scope="col" class="chk">On planner</th>
+              <th scope="col" class="chk">Row order</th>
+              <th scope="col">Access</th>
+            </tr>
+          </thead>
+          <tbody id="plpRows">
+            <tr><td colspan="5" class="empty">Loading employees…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Import from the Excel planner</h2>
+      <p class="lead">
+        Copies the weekly sheets from <b>Weekly_Work_Planner.xlsx</b> into the site and makes the people on the
+        latest sheet rows on the planner, in the same order. Names are matched to the employee list
+        (Tom Sweller becomes Tom Sewell, Dan Watts becomes Daniel Watt); anyone who is not an employee is skipped.
+        Needs <code>assets/planner-seed.js</code> uploaded.
+      </p>
+      <label for="importFrom">Import weeks from</label>
+      <select id="importFrom">
+        <option value="2026-01-05">January 2026 onwards (recommended)</option>
+        <option value="2026-09-14">September 2026 onwards</option>
+        <option value="all">Everything (since September 2023)</option>
+      </select>
+      <button type="button" data-action="pl-import">Import planner weeks</button>
+      <ol id="plImportLog" class="log"></ol>
+    </section>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="assets/config.js?v=11"></script>
+  <script src="assets/app.js?v=11"></script>
+  <script src="assets/planner.js?v=11"></script>
+</body>
+
+</html>

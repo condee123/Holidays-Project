@@ -1,8 +1,24 @@
-# Company Site: Holiday Tracker + Timesheet Log (Firebase edition)
+# Company Site: Holiday Tracker + Timesheet Log + Weekly Planner (Firebase edition)
 
 Static site for GitHub Pages + Firebase Authentication + Cloud Firestore. All data comes from `Company_Holiday_Tracker.xlsx` via the one-time setup button on the sign-in page.
 
-## Timesheet Log (new)
+## Weekly Planner (new, version 11)
+Replaces the Excel "Weekly Work Planner". `home.html` shows a third tile.
+
+| File | Purpose |
+|---|---|
+| `planner.html` | The planner, one week at a time (arrows or "Go to week of"). People with **View and edit** type straight into the cells and it saves as they type; **View** is read-only |
+| `planner-people.html` | Admin: choose who is a row on the planner and their order; set each person to No access / View / View and edit; import the weeks from the Excel file |
+| `assets/planner.js` | All planner logic |
+| `assets/planner-seed.js` | The Excel data, only loaded when you press **Import planner weeks** |
+
+* Excel formatting is copied: a row turns red when Monday to Friday Site Name are all filled in; Off Shift = red with white text; College = amber; Holiday = green (not case sensitive).
+* Holidays from the Holiday Tracker show automatically: approved = green, waiting for approval = hatched, team rest days = Off Shift. A job typed on an approved holiday gets a purple outline.
+* Timesheet link: on the timesheet each job row has an optional **From planner...** drop-down that fills Job No. and Customer from the planner for that day. Nothing is filled in unless the person chooses it, and times are still typed in by hand. It works for anyone on the timesheet list, even without planner access.
+* Admins always have full access. Publish the new `firestore.rules` for the planner to work.
+* First time: Planner setup > Import planner weeks, then set access per person.
+
+## Timesheet Log
 Sign in on `index.html`, then `home.html` offers **Holiday Tracker** or **Timesheet Log**. Both use the same logins.
 
 | File | Purpose |
@@ -57,8 +73,8 @@ Everyone else signs in with their full name and `000000`, and is made to pick a 
 | `calendarEntries/{requestId}` | Initials + dates only, for the shared calendar |
 
 ## How the workbook rules are applied
-- **Entitlement** = annual allowance + carryover + bank holiday accrual + long service (same as *Total Available*).
-- **Days used**: Annual Leave entries in the holiday log plus approved requests, within the holiday year in `settings/company`.
+- **Entitlement** = annual allowance (28) + carryover + long service. There is no bank holiday accrual (no day in lieu when a bank holiday falls on a rest day).
+- **Total days used** = holidays booked (Annual Leave log entries + approved requests, excluding a birthday day) + company shutdown days + bank holidays. A bank holiday only counts for someone if it falls on a day they normally work, so 5-day staff lose all of them and 4-day staff only those on their working days.
 - **Working days** for a request skip weekends, bank holidays, the Christmas shutdown and the person's own rest day (Team 1 / Team 2 from the rota).
 - **Bradford Factor** = S² × D from Sick Leave log entries, using the workbook's amber/orange/red bands (45 / 100 / 900).
 - **Initials** are two letters, extended where two people would clash (Daniel Watt `DWa`, Darren Wilkinson `DWi`, Madison Coyle `MCoy`, Mark Conroy `MCon`).
@@ -82,3 +98,6 @@ On the Employees page an admin presses **Create the Calendar login**. This makes
 - Balance checks run in the browser, not on the server.
 - Requests are limited to the holiday year in `settings/company` (2027). Edit that document in the Firestore console to roll over.
 - Setup is safe to re-run: existing employees are skipped.
+
+## Bank holiday rules update
+Existing sites run the one-off **Apply the new bank holiday rules** button on the Employees page (it appears until used). It adds the 8 pre-deducted bank holidays back into each annual allowance and clears bank holiday accrual. Everyone keeps the same days left, because the bank holidays are now deducted in the Bank holidays column instead. Fresh installs already use the new rules.

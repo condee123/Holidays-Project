@@ -30,14 +30,6 @@ Object.assign(ACTIONS, {
 
 /* ---------- dates and tax-year weeks ---------- */
 
-const DAY_MS = 864e5;
-const parseDate = s => new Date(s + 'T12:00:00');
-const addDays = (s, n) => { const d = parseDate(s); d.setDate(d.getDate() + n); return iso(d); };
-const mondayOf = s => addDays(s, -((parseDate(s).getDay() + 6) % 7));
-const weekDates = ws => [0, 1, 2, 3, 4, 5, 6].map(n => addDays(ws, n));
-const dayName = s => parseDate(s).toLocaleDateString('en-GB', { weekday: 'long' });
-const shortDate = s => parseDate(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-
 // Week 1 of a tax year is the Monday-to-Sunday week that contains 1 April
 // (an admin can override the start date for any tax year on the review page).
 function week1Start(taxYear, ts) {
@@ -141,6 +133,8 @@ async function initHome() {
   if (!s) return;
   const admin = s.p.role === 'admin';
   const timesheetAllowed = admin || !!(s.emp && s.emp.timesheetRequired);
+  const plannerLevel = admin ? 'edit' : (s.p.plannerAccess || 'none');
+  const plannerAllowed = plannerLevel === 'view' || plannerLevel === 'edit';
   $('hello').textContent = 'Hello, ' + ((s.emp && s.emp.displayName) || s.p.displayName || '');
 
   const tile = (href, title, text, enabled, disabledText) => enabled
@@ -152,7 +146,10 @@ async function initHome() {
       admin ? 'Approve holiday requests, manage employees and allowances.' : 'Request leave, check your allowance and see who is off.', true, '') +
     tile(admin ? 'timesheet-admin.html' : 'timesheet.html', 'Timesheet Log',
       admin ? 'See who has filled in their timesheet, approve jobs and manage the drop-down lists.' : 'Fill in your jobs and hours for the week.',
-      timesheetAllowed, 'You are not expected to fill in a timesheet.');
+      timesheetAllowed, 'You are not expected to fill in a timesheet.') +
+    tile('planner.html', 'Weekly Planner',
+      admin || plannerLevel === 'edit' ? 'Plan which jobs each person is on, week by week.' : 'See which jobs each person is on, week by week.',
+      plannerAllowed, 'You do not have access to the planner.');
 }
 
 /* ==========================================================================
@@ -192,7 +189,29 @@ async function loadEntryWeek() {
   } catch (err) { reportError(err, 'Could not load your timesheet'); ENT.exists = false; }
   ENT.days = normDays(data.days, ws);
   ENT.status = data.status || 'draft';
+  ENT.plan = await loadPlanForWeek(ws);
   renderEntry();
+}
+
+// Optional link to the Weekly Planner: what the planner says this person is doing each day.
+// Never required and never filled in automatically; the employee chooses it from a drop-down.
+async function loadPlanForWeek(ws) {
+  try {
+    const snap = await db.collection('plannerRows')
+      .where('userId', '==', ENT.s.user.uid).where('weekStart', '==', ws).get();
+    return snap.empty ? {} : (snap.docs[0].data().days || {});
+  } catch (err) { return {}; }   // no planner, or no permission: simply no suggestions
+}
+
+function planPickControl(date, j, dis) {
+  const c = ENT.plan && ENT.plan[date];
+  if (dis || !c || !(c.job || c.site)) return '';
+  if (/^(off shift|college|holiday)/i.test(String(c.site || '').trim())) return '';
+  const label = [c.site, c.job].filter(Boolean).join(' · ');
+  return `<select class="cell plan-pick" data-plan-pick="1" aria-label="Fill job number and customer from the planner">
+      <option value="">From planner…</option>
+      <option value="1">${esc(label)}</option>
+    </select>`;
 }
 
 function vanRegControl(day, locked) {
@@ -238,7 +257,7 @@ function entryRows(date, day, locked) {
     return `
       <tr class="${i === 0 ? 'first' : ''}" data-day="${date}" data-j="${i}">
         ${dateCell}
-        <td><input class="cell" data-f="jobNo" value="${esc(j.jobNo)}" placeholder="Job no." aria-label="Job number"${dis}><div class="rowtools">${controls}</div></td>
+        <td><input class="cell" data-f="jobNo" value="${esc(j.jobNo)}" placeholder="Job no." aria-label="Job number"${dis}>${planPickControl(date, j, dis)}<div class="rowtools">${controls}</div></td>
         <td><input class="cell" data-f="customer" value="${esc(j.customer)}" placeholder="Customer" aria-label="Customer"${dis}></td>
         <td class="timecell">${timeBox('From', 'from', j.from, dis)}${timeBox('To', 'to', j.to, dis)}</td>
         <td>${assignedControl(j, dis)}</td>
@@ -313,6 +332,20 @@ function onSheetInput(ev) {
 }
 
 function onSheetChange(ev) {
+  const pick = ev.target.closest('[data-plan-pick]');
+  if (pick) {
+    const tr = pick.closest('tr[data-day]');
+    const c = ENT.plan && ENT.plan[tr.dataset.day];
+    if (pick.value && c && !ENT.locked) {
+      const job = ENT.days[tr.dataset.day].jobs[Number(tr.dataset.j)];
+      job.jobNo = c.job || job.jobNo;
+      job.customer = c.site || job.customer;
+      touchSheet();
+      scheduleSave(false);
+      renderEntry();
+    }
+    return;
+  }
   const el = ev.target.closest('[data-f]');
   if (!el) return;
   const t = fieldTarget(el);

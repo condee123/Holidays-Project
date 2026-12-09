@@ -8,7 +8,7 @@ const auth = firebase.auth();
 const db = firebase.firestore();
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '10';
+const APP_VERSION = '11';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const homeFor = role => (role === 'admin' ? 'admin.html' : role === 'display' ? 'calendar.html' : 'employee.html');
@@ -25,6 +25,16 @@ const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
 const fmt = n => String(Math.round((Number(n) || 0) * 10) / 10);
 const sum = (arr, f) => arr.reduce((t, x) => t + f(x), 0);
 const dateGB = s => (s ? new Date(s + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+
+/* ---------- week and date helpers (Timesheet Log and Weekly Planner) ---------- */
+
+const DAY_MS = 864e5;
+const parseDate = s => new Date(s + 'T12:00:00');
+const addDays = (s, n) => { const d = parseDate(s); d.setDate(d.getDate() + n); return iso(d); };
+const mondayOf = s => addDays(s, -((parseDate(s).getDay() + 6) % 7));
+const weekDates = ws => [0, 1, 2, 3, 4, 5, 6].map(n => addDays(ws, n));
+const dayName = s => parseDate(s).toLocaleDateString('en-GB', { weekday: 'long' });
+const shortDate = s => parseDate(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 function say(id, text, type) {
   const el = $(id);
@@ -74,6 +84,7 @@ function normEmp(id, d) {
     initials: d.initials || (name ? makeInitials(name, new Set()) : '?'),
     team: d.team || '5-Day Week', department: d.department || '', startDate: d.startDate || '',
     timesheetRequired: d.timesheetRequired === true,
+    plannerListed: d.plannerListed === true, plannerOrder: Number.isFinite(Number(d.plannerOrder)) && d.plannerOrder !== '' && d.plannerOrder !== null && d.plannerOrder !== undefined ? Number(d.plannerOrder) : 9999,
     allowanceDays: num(d.allowanceDays), carryoverDays: num(d.carryoverDays),
     accrualDays: num(d.accrualDays), longServiceDays: num(d.longServiceDays)
   };
@@ -273,7 +284,7 @@ async function guard(opts = {}) {
 
   if (p.mustChangePassword && page !== 'change') { location.href = 'change-password.html'; return; }
   if (p.role === 'display' && page !== 'calendar') { location.href = 'calendar.html'; return; }
-  if (opts.admin && p.role !== 'admin') { location.href = (page || '').startsWith('ts-') ? landingFor(p.role) : homeFor(p.role); return; }
+  if (opts.admin && p.role !== 'admin') { location.href = /^(ts|pl)-/.test(page || '') ? landingFor(p.role) : homeFor(p.role); return; }
 
   const eq = await db.collection('employees').where('userId', '==', user.uid).limit(1).get();
   const emp = eq.empty ? null : normEmp(eq.docs[0].id, eq.docs[0].data());
@@ -318,6 +329,10 @@ function buildNav(p, emp) {
     if (admin) links.push(['timesheet-admin.html', 'Review timesheets'], ['timesheet-people.html', 'Who fills in timesheets']);
     if (emp && (admin || emp.timesheetRequired)) links.push(['timesheet.html', 'My timesheet']);
     if (brand) { brand.textContent = admin ? 'Timesheet Log · Admin' : 'Timesheet Log'; brand.href = 'home.html'; }
+  } else if (area.startsWith('pl-')) {
+    links.push(['planner.html', 'Planner']);
+    if (admin) links.push(['planner-people.html', 'Planner setup']);
+    if (brand) { brand.textContent = admin ? 'Weekly Planner · Admin' : 'Weekly Planner'; brand.href = 'home.html'; }
   } else {
     if (admin) links.push(['admin.html', 'Approvals'], ['employees.html', 'Employees'], ['holiday-log.html', 'Holiday log']);
     if (!admin || emp) links.push(['employee.html', 'My holidays']);
@@ -1384,7 +1399,7 @@ function fileMismatch() {
   return true;
 }
 
-document.body.insertAdjacentHTML('beforeend', `<footer class="ver">Version ${APP_VERSION} <br> Designed by Connor Dennison </footer>`);
+document.body.insertAdjacentHTML('beforeend', `<footer class="ver">Version ${APP_VERSION}</footer>`);
 
 const INIT = { login: initLogin, change: initChange, employee: initEmployee, admin: initAdmin, employees: initEmployees, log: initLog, calendar: initCalendar };
 function start() {

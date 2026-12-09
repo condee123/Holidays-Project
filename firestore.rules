@@ -33,7 +33,7 @@ service cloud.firestore {
             && request.resource.data.mustChangePassword == false);
     }
 
-    // settings/{doc}: company settings (readable by staff); settings/setup is the one-time bootstrap marker
+    // settings/{doc}: company settings and settings/planner roster (readable by staff); settings/setup is the one-time bootstrap marker
     match /settings/{doc} {
       allow read: if isStaff();
       allow write: if isAdmin();
@@ -101,6 +101,21 @@ service cloud.firestore {
             && request.resource.data.weekStart == resource.data.weekStart
             && resource.data.status in ['draft', 'submitted']
             && request.resource.data.status in ['draft', 'submitted']);
+      allow delete: if isAdmin();
+    }
+
+    // plannerRows/{weekStart_employeeId}: one document per planned person per week.
+    // Admins and people with plannerAccess 'view' or 'edit' can read everything; only 'edit' (and admins) can write.
+    // Anyone can read the rows that belong to their own login, which is what lets the timesheet offer
+    // "pick from planner" even for people who cannot open the planner itself.
+    function plannerLevel() {
+      return isStaff() ? get(profilePath(request.auth.uid)).data.get('plannerAccess', 'none') : 'none';
+    }
+    match /plannerRows/{id} {
+      allow read: if isAdmin()
+        || (isStaff() && plannerLevel() in ['view', 'edit'])
+        || (signedIn() && resource.data.userId == request.auth.uid);
+      allow create, update: if isAdmin() || (isStaff() && plannerLevel() == 'edit');
       allow delete: if isAdmin();
     }
 
