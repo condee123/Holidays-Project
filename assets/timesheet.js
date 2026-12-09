@@ -141,19 +141,62 @@ async function initHome() {
   const plannerAllowed = plannerLevel === 'view' || plannerLevel === 'edit';
   $('hello').textContent = 'Hello, ' + ((s.emp && s.emp.displayName) || s.p.displayName || '');
 
-  const tile = (href, title, text, enabled, disabledText) => enabled
-    ? `<a class="project" href="${href}"><h2>${title}</h2><p>${text}</p></a>`
-    : `<div class="project disabled" aria-disabled="true"><h2>${title}</h2><p>${disabledText}</p></div>`;
+  const today = new Date();
+  if ($('today')) $('today').textContent = today.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  const tile = (n, tag, href, title, text, enabled, disabledText, statId) => enabled
+    ? `<a class="project" href="${href}"><div class="eyebrow-s">${n} · ${tag}</div><h2>${title}</h2><p>${text}</p><div class="stat" id="${statId}"></div></a>`
+    : `<div class="project disabled" aria-disabled="true"><div class="eyebrow-s">${n} · ${tag}</div><h2>${title}</h2><p>${disabledText}</p></div>`;
 
   $('projects').innerHTML =
-    tile(admin ? 'admin.html' : 'employee.html', 'Holiday Tracker',
-      admin ? 'Approve holiday requests, manage employees and allowances.' : 'Request leave, check your allowance and see who is off.', true, '') +
-    tile(admin ? 'timesheet-admin.html' : 'timesheet.html', 'Timesheet Log',
+    tile('01', 'HOLIDAYS', admin ? 'admin.html' : 'employee.html', 'Holiday Tracker',
+      admin ? 'Approve holiday requests, manage employees and allowances.' : 'Request leave, check your allowance and see who is off.', true, '', 'statHol') +
+    tile('02', 'TIMESHEETS', admin ? 'timesheet-admin.html' : 'timesheet.html', 'Timesheet Log',
       admin ? 'See who has filled in their timesheet, approve jobs and manage the drop-down lists.' : 'Fill in your jobs and hours for the week.',
-      timesheetAllowed, 'You are not expected to fill in a timesheet.') +
-    tile('planner.html', 'Weekly Planner',
+      timesheetAllowed, 'You are not expected to fill in a timesheet.', 'statTs') +
+    tile('03', 'PLANNER', 'planner.html', 'Weekly Planner',
       admin || plannerLevel === 'edit' ? 'Plan which jobs each person is on, week by week.' : 'See which jobs each person is on, week by week.',
-      plannerAllowed, 'You do not have access to the planner.');
+      plannerAllowed, 'You do not have access to the planner.', 'statPl');
+
+  // The numbers on each tile load afterwards; a tile works without them if one cannot be loaded
+  const stat = (id, num, label, extra) => { const el = $(id); if (el) el.innerHTML = `<b>${esc(num)}</b><span>${esc(label)}</span>${extra || ''}`; };
+  const ws = mondayOf(iso(today));
+  (async () => {
+    try {
+      if (admin) {
+        const q = await db.collection('holidayRequests').where('status', '==', 'pending').get();
+        stat('statHol', q.size, 'awaiting approval');
+      } else if (s.emp) {
+        const set = await getSettings(), rota = await getRotaSafe(set);
+        const [rq, lg] = await Promise.all([
+          db.collection('holidayRequests').where('userId', '==', s.user.uid).get(),
+          db.collection('holidayLog').where('userId', '==', s.user.uid).get()
+        ]);
+        const t = summarise(s.emp, rq.docs.map(d => ({ id: d.id, ...d.data() })), lg.docs.map(d => ({ id: d.id, ...d.data() })), set, rota);
+        stat('statHol', fmt(Math.max(0, t.available)), 'days available');
+      }
+    } catch (err) { console.warn('Holiday figure not loaded:', err.message); }
+    try {
+      if (timesheetAllowed) {
+        const ts = await getTsSettings();
+        if (admin) {
+          const q = await db.collection('timesheets').where('weekStart', '==', ws).get();
+          stat('statTs', q.docs.filter(d => d.data().status === 'submitted').length, 'to review this week');
+        } else {
+          const q = await db.collection('timesheets').where('userId', '==', s.user.uid).where('weekStart', '==', ws).get();
+          const sheet = q.empty ? null : q.docs[0].data();
+          stat('statTs', weekInfo(ws, ts).weekNo, 'week', ' ' + statusPill(sheetState(sheet)));
+        }
+      }
+    } catch (err) { console.warn('Timesheet figure not loaded:', err.message); }
+    try {
+      if (plannerAllowed) {
+        const r = await db.doc('settings/planner').get();
+        const n = r.exists && Array.isArray(r.data().rows) ? r.data().rows.length : 0;
+        stat('statPl', n, 'people on the planner');
+      }
+    } catch (err) { console.warn('Planner figure not loaded:', err.message); }
+  })();
 }
 
 /* ==========================================================================

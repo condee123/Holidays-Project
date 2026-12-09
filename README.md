@@ -2,6 +2,13 @@
 
 Static site for GitHub Pages + Firebase Authentication + Cloud Firestore. All data comes from `Company_Holiday_Tracker.xlsx` via the one-time setup button on the sign-in page.
 
+## Version 15: Midnight Grid design and View as
+* New dark "Midnight Grid" look across every page (company blue #104da2 as the accent), with a Space Grotesk / JetBrains Mono type pairing. The home page tiles now show live figures (days available, timesheet week and status, people on the planner).
+* **Test login and View as.** On the Employees page, press "Create the Test login" (the first-time setup creates it too). Sign in as `Test`, password `000000`. Every admin (including Test) gets a "View as" drop-down in the top bar. Pick an employee and the whole site shows what that employee sees: their holidays, timesheet, planner access and navigation. A banner shows who you are viewing as, and "Back to my own view" returns you. While viewing as someone it is view only: nothing is saved, so testing cannot change real data. No `firestore.rules` change is needed.
+
+## Version 14
+* The footer on every page now reads "Version 14 · Created by Connor Dennison" (set in `assets/app.js`; kept in every future version).
+
 ## Version 13
 * **Over midnight:** if To is earlier than From (e.g. 18:00 to 02:00) the job stops at 00:00 and a copy (job number, customer, Workshop, assigned by, call out, no dinner) is added on the next day from 00:00 to the finish time. A Sunday night job goes into next week's timesheet. Admins cannot save a To before From.
 * **Holidays beyond entitlement:** employees can book more than they have. Entitlement is used in date order, so the earliest holidays are paid. A warning appears while choosing dates (and a confirmation on sending) when days will be unpaid, or when the new dates use entitlement before a later holiday and make that one unpaid. "My requests" and the admin approval queue show the unpaid days, and the employee page has an Unpaid days box.

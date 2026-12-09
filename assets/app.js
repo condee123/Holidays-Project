@@ -5,12 +5,14 @@
    ========================================================================== */
 
 const auth = firebase.auth();
-const db = firebase.firestore();
+let db = firebase.firestore();   // swapped for a view-only copy while an admin is viewing as an employee
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '13';
+const APP_VERSION = '15';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
+const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
+const VIEW_KEY = 'viewAs';         // sessionStorage: the employee id an admin is currently viewing as
 const homeFor = role => (role === 'admin' ? 'admin.html' : role === 'display' ? 'calendar.html' : 'employee.html');
 // Where people land after signing in: the home page with the two projects (the TV login goes to the calendar)
 const landingFor = role => (role === 'display' ? 'calendar.html' : 'home.html');
@@ -97,6 +99,7 @@ const byName = (a, b) => (a.hasName === b.hasName ? a.displayName.localeCompare(
 
 const ACTIONS = {
   logout,
+  'viewas-exit': () => { setViewAs(''); location.href = 'home.html'; },
   resetPw,
   'cal-prev': () => changeMonth(-1),
   'cal-next': () => changeMonth(1),
@@ -108,7 +111,8 @@ const ACTIONS = {
   'save-employees': saveEmployees,
   'sync-names': syncNamesClicked,
   'apply-bh-rules': applyBankHolidayRules,
-  'create-display': createDisplayUser
+  'create-display': createDisplayUser,
+  'create-test': createTestUser
 };
 
 document.addEventListener('click', e => {
@@ -319,20 +323,96 @@ async function guard(opts = {}) {
   const user = await currentUser();
   if (!user) { location.href = 'index.html'; return; }
 
-  const ps = await db.collection('profiles').doc(user.uid).get();
+  const realDb = db;
+  const ps = await realDb.collection('profiles').doc(user.uid).get();
   if (!ps.exists) { await auth.signOut(); location.href = 'index.html'; return; }
-  const p = ps.data();
+  const realProfile = ps.data();
 
-  if (p.mustChangePassword && page !== 'change') { location.href = 'change-password.html'; return; }
+  // An admin can view the site as any employee (view only). Nothing is changed in the database.
+  let viewing = null;
+  const viewId = realProfile.role === 'admin' ? getViewAs() : '';
+  if (viewId) {
+    try {
+      const es = await realDb.collection('employees').doc(viewId).get();
+      if (es.exists) {
+        const e = normEmp(es.id, es.data());
+        let tp = null;
+        if (e.userId) { const tps = await realDb.collection('profiles').doc(e.userId).get(); if (tps.exists) tp = tps.data(); }
+        viewing = { emp: e, p: tp || { displayName: e.displayName, role: 'employee', plannerAccess: 'none' } };
+      } else setViewAs('');
+    } catch (err) { console.warn('Could not view as that employee:', err.message); setViewAs(''); }
+  }
+
+  const p = viewing ? { ...viewing.p, role: 'employee' } : realProfile;
+  const uid = viewing ? (viewing.emp.userId || viewing.emp.id) : user.uid;
+
+  if (!viewing && p.mustChangePassword && page !== 'change') { location.href = 'change-password.html'; return; }
   if (p.role === 'display' && page !== 'calendar') { location.href = 'calendar.html'; return; }
   if (opts.admin && p.role !== 'admin') { location.href = /^(ts|pl)-/.test(page || '') ? landingFor(p.role) : homeFor(p.role); return; }
 
-  const eq = await db.collection('employees').where('userId', '==', user.uid).limit(1).get();
-  const emp = eq.empty ? null : normEmp(eq.docs[0].id, eq.docs[0].data());
+  let emp;
+  if (viewing) emp = viewing.emp;
+  else {
+    const eq = await realDb.collection('employees').where('userId', '==', user.uid).limit(1).get();
+    emp = eq.empty ? null : normEmp(eq.docs[0].id, eq.docs[0].data());
+  }
 
+  if (viewing) db = viewOnly(realDb);
   buildNav(p, emp);
+  if (realProfile.role === 'admin') mountViewAs(realDb, viewing);
   if (p.role === 'admin') keepNameListFresh();
-  return { user, p, emp };
+  return { user: viewing ? { ...user, uid } : user, p, emp, viewing: !!viewing };
+}
+
+/* ---------- view as (admin only) ---------- */
+
+function getViewAs() { try { return sessionStorage.getItem(VIEW_KEY) || ''; } catch (_) { return ''; } }
+function setViewAs(id) { try { if (id) sessionStorage.setItem(VIEW_KEY, id); else sessionStorage.removeItem(VIEW_KEY); } catch (_) { /* ignore */ } }
+
+// A copy of the database that can read but never write, used while viewing as someone else
+function viewOnly(real) {
+  const WRITES = new Set(['set', 'update', 'delete', 'add', 'commit', 'runTransaction']);
+  const blocked = () => {
+    const e = new Error('View only: nothing is saved while you are viewing as someone else.');
+    e.code = 'view-only';
+    return Promise.reject(e);
+  };
+  const wrap = t => new Proxy(t, {
+    get(target, key) {
+      if (WRITES.has(key)) return blocked;
+      const v = target[key];
+      if (typeof v !== 'function') return key === 'ref' && v ? wrap(v) : v;
+      return (...args) => {
+        const r = v.apply(target, args);
+        return r && typeof r === 'object' && !(r instanceof Promise) && (typeof r.get === 'function' || typeof r.where === 'function' || typeof r.set === 'function') ? wrap(r) : r;
+      };
+    }
+  });
+  return wrap(real);
+}
+
+// Banner while viewing as someone, plus the "View as" switcher in the top bar (admins only)
+async function mountViewAs(realDb, viewing) {
+  const nav = $('nav');
+  if (!nav) return;
+  if (viewing) {
+    document.body.classList.add('is-viewas');
+    document.body.insertAdjacentHTML('afterbegin',
+      `<div class="viewas-banner" role="status">Viewing as <b>${esc(viewing.emp.displayName)}</b> · view only, nothing here is saved <button type="button" class="small" data-action="viewas-exit">Back to my own view</button></div>`);
+  }
+  const wrapEl = document.createElement('label');
+  wrapEl.className = 'viewas';
+  wrapEl.innerHTML = '<span>View as</span><select id="viewAs" aria-label="View the site as an employee"><option value="">My own view</option></select>';
+  const out = nav.querySelector('[data-action="logout"]');
+  nav.insertBefore(wrapEl, out);
+  const sel = wrapEl.querySelector('select');
+  sel.onchange = () => { setViewAs(sel.value); location.href = 'home.html'; };
+  try {
+    const snap = await realDb.collection('employees').get();
+    const list = snap.docs.map(d => normEmp(d.id, d.data())).filter(e => e.active !== false && e.hasName).sort(byName);
+    sel.insertAdjacentHTML('beforeend', list.map(e => `<option value="${esc(e.id)}">${esc(e.displayName)}</option>`).join(''));
+    sel.value = viewing ? viewing.emp.id : '';
+  } catch (err) { console.warn('Could not list employees for View as:', err.message); }
 }
 
 // Admins refresh the public sign-in name list once per browser session
@@ -385,6 +465,7 @@ function buildNav(p, emp) {
 
 async function logout() {
   try { sessionStorage.setItem('justLoggedOut', '1'); } catch (_) { /* ignore */ }
+  setViewAs('');
   // Never let a slow sign-out leave the page hanging
   try { await Promise.race([auth.signOut(), sleep(3000)]); } catch (_) { /* ignore */ }
   location.replace('index.html');
@@ -456,6 +537,7 @@ async function initLogin() {
   $('login').onsubmit = signIn;
   $('who').onchange = toggleOther;
   if ($('setupBtn')) $('setupBtn').onclick = runSetup;
+  setViewAs('');
 
   let justLeft = false;
   try { justLeft = !!sessionStorage.getItem('justLoggedOut'); sessionStorage.removeItem('justLoggedOut'); } catch (_) { /* ignore */ }
@@ -663,6 +745,15 @@ async function runSetup() {
     } catch (err) {
       failed++;
       log(`✗ "${DISPLAY_NAME}" login: ${err.code || err.message}`, 'err');
+    }
+
+    /* 4b. The "Test" admin login (can view the site as any employee) */
+    try {
+      await provisionTestUser(secApp, log);
+      log(`✓ "${TEST_NAME}" login ready – role admin, password ${DEFAULT_PW}`);
+    } catch (err) {
+      failed++;
+      log(`✗ "${TEST_NAME}" login: ${err.code || err.message}`, 'err');
     }
 
     /* 5. Holiday log entries from the workbook (first install only, so deleted entries stay deleted) */
@@ -928,6 +1019,7 @@ async function initEmployees() {
   $('newEmp').onsubmit = addEmployee;
   $('shutdownForm').onsubmit = saveShutdowns;
   renderDisplayUser();
+  renderTestUser();
   ['s1start', 's1end', 's2start', 's2end'].forEach(id => { $(id).onchange = previewShutdown; });
   $('emps').addEventListener('input', onCellEdit);
   $('emps').addEventListener('change', onCellEdit);
@@ -989,11 +1081,49 @@ async function renderDisplayUser() {
   } catch (err) { reportError(err, 'TV display login'); }
 }
 
+// The "Test" admin login: signs in like an admin and can switch the whole site to any employee's view
+async function renderTestUser() {
+  if (!$('testBtn')) return;
+  try {
+    const snap = await db.collection('profiles').where('displayName', '==', TEST_NAME).get();
+    const exists = snap.docs.some(d => d.data().role === 'admin');
+    $('testBtn').disabled = exists;
+    $('testRows').innerHTML = snap.docs.map(d => `<tr><td data-label="Name">${esc(d.data().displayName)}</td><td data-label="Role"><span class="pill">${esc(d.data().role)}</span></td><td data-label="Sign-in account">${esc(nameToMail(d.data().displayName || ''))}</td></tr>`).join('')
+      || '<tr><td colspan="3" class="empty">None yet.</td></tr>';
+    $('testInfo').textContent = exists
+      ? `The "${TEST_NAME}" login exists. Sign in with the name ${TEST_NAME} and password ${DEFAULT_PW}, then use "View as" in the top bar.`
+      : `The "${TEST_NAME}" login has not been created yet.`;
+  } catch (err) { reportError(err, 'Test login'); }
+}
+
+async function createTestUser() {
+  const btn = $('testBtn');
+  btn.disabled = true;
+  $('testLog').innerHTML = '';
+  say('testNote', '');
+  const step = (text, cls) => {
+    const li = document.createElement('li');
+    li.textContent = text;
+    if (cls) li.className = cls;
+    $('testLog').appendChild(li);
+  };
+  const sec = firebase.initializeApp(firebase.app().options, 'test-' + Date.now());
+  try {
+    await provisionTestUser(sec, step);
+    say('testNote', `Done. Sign in as "${TEST_NAME}" with ${DEFAULT_PW}, then pick an employee from "View as".`, 'ok');
+    await renderTestUser();
+  } catch (err) {
+    btn.disabled = false;
+    step(`✗ ${err.code || ''} ${err.message}`.trim(), 'err');
+    say('testNote', 'Could not create the login.' + (err.code === 'permission-denied' ? ' Firestore blocked it: publish the latest firestore.rules in the Firebase console.' : ''), 'error');
+  } finally { try { await sec.auth().signOut(); await sec.delete(); } catch (_) { /* ignore */ } }
+}
+
 // Creates (or repairs) the read-only "Calendar" login: sign-in account, profile, sign-in list entry.
 // Used by the Employees-page button and by the first-time setup, so both behave the same.
-async function provisionDisplayUser(secApp, step) {
-  const email = nameToMail(DISPLAY_NAME);
-  step(`Creating the "${DISPLAY_NAME}" sign-in account ${email}…`);
+async function provisionLogin(secApp, step, NAME, role) {
+  const email = nameToMail(NAME);
+  step(`Creating the "${NAME}" sign-in account ${email}…`);
   let cred;
   try {
     cred = await secApp.auth().createUserWithEmailAndPassword(email, DEFAULT_PW);
@@ -1004,27 +1134,30 @@ async function provisionDisplayUser(secApp, step) {
       cred = await secApp.auth().signInWithEmailAndPassword(email, DEFAULT_PW);
       step('Sign-in account already existed – reusing it', 'skip');
     } catch (_) {
-      throw new Error(`A "${DISPLAY_NAME}" sign-in already exists with a different password. Delete it under Firebase → Authentication → Users, then try again.`);
+      throw new Error(`A "${NAME}" sign-in already exists with a different password. Delete it under Firebase → Authentication → Users, then try again.`);
     }
   }
   const uid = cred.user.uid;
   await secApp.auth().signOut();
 
   step('Saving the profile…');
-  await db.collection('profiles').doc(uid).set({ displayName: DISPLAY_NAME, role: 'display', mustChangePassword: false, createdAt: TS() });
-  step('✓ Profile saved (role: display)');
+  await db.collection('profiles').doc(uid).set({ displayName: NAME, role, mustChangePassword: false, createdAt: TS() });
+  step(`✓ Profile saved (role: ${role})`);
 
   try {
-    await db.collection('loginDirectory').doc(uid).set({ displayName: DISPLAY_NAME });
+    await db.collection('loginDirectory').doc(uid).set({ displayName: NAME });
     step('✓ Added to the sign-in name list');
   } catch (e) {
-    step(`Could not add the name to the sign-in list (${e.code || e.message}). You can still sign in: choose "My name isn’t listed" and type ${DISPLAY_NAME}.`, 'skip');
+    step(`Could not add the name to the sign-in list (${e.code || e.message}). You can still sign in: choose "My name isn’t listed" and type ${NAME}.`, 'skip');
   }
 
   const check = await db.collection('profiles').doc(uid).get();
-  if (!check.exists || check.data().role !== 'display') throw new Error('The profile did not save.');
+  if (!check.exists || check.data().role !== role) throw new Error('The profile did not save.');
   return uid;
 }
+
+const provisionDisplayUser = (secApp, step) => provisionLogin(secApp, step, DISPLAY_NAME, 'display');
+const provisionTestUser = (secApp, step) => provisionLogin(secApp, step, TEST_NAME, 'admin');
 
 async function createDisplayUser() {
   const btn = $('displayBtn');
@@ -1477,7 +1610,7 @@ function labelStackedTables(root) {
 new MutationObserver(() => labelStackedTables()).observe(document.body, { childList: true, subtree: true });
 labelStackedTables();
 
-document.body.insertAdjacentHTML('beforeend', `<footer class="ver">Version ${APP_VERSION}</footer>`);
+document.body.insertAdjacentHTML('beforeend', `<footer class="ver">Version ${APP_VERSION} · Created by Connor Dennison</footer>`);
 
 const INIT = { login: initLogin, change: initChange, employee: initEmployee, admin: initAdmin, employees: initEmployees, log: initLog, calendar: initCalendar };
 function start() {

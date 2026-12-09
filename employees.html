@@ -5,7 +5,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Employees</title>
-  <link rel="stylesheet" href="assets/style.css?v=13">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="assets/style.css?v=15">
 </head>
 
 <body data-page="employees">
@@ -88,6 +91,31 @@
       <p id="displayInfo" class="note"></p>
       <ol id="displayLog" class="log"></ol>
       <p id="displayNote" class="note" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card">
+      <h2>Test login (view as any employee)</h2>
+      <p class="lead">
+        An admin login called <b>Test</b> (password 000000). Once signed in, use <b>View as</b> in the top bar to
+        see exactly what any employee sees, without signing in as them. It is view only, so nothing is saved
+        while viewing as someone else. Every admin also gets the View as drop-down.
+      </p>
+      <button type="button" id="testBtn" data-action="create-test">Create the Test login</button>
+      <div class="table-wrap">
+        <table class="stack">
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Role</th>
+              <th scope="col">Sign-in account</th>
+            </tr>
+          </thead>
+          <tbody id="testRows"></tbody>
+        </table>
+      </div>
+      <p id="testInfo" class="note"></p>
+      <ol id="testLog" class="log"></ol>
+      <p id="testNote" class="note" role="status" aria-live="polite"></p>
     </section>
 
     <section class="card">
@@ -199,8 +227,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=13"></script>
-  <script src="assets/app.js?v=13"></script>
+  <script src="assets/config.js?v=15"></script>
+  <script src="assets/app.js?v=15"></script>
 </body>
 
 </html>

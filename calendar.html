@@ -5,7 +5,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Company calendar</title>
-  <link rel="stylesheet" href="assets/style.css?v=13">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="assets/style.css?v=15">
 </head>
 
 <body data-page="calendar">
@@ -30,11 +33,11 @@
         <div id="grid" class="grid"></div>
 
         <p class="legend">
-          <span><i class="swatch" style="background:#d9e6ff"></i>Team 1 off</span>
-          <span><i class="swatch" style="background:#e5f6dc"></i>Team 2 off</span>
-          <span><i class="swatch" style="background:#eef0f4"></i>Weekend</span>
-          <span><i class="swatch" style="background:#fff4d6"></i>Bank holiday</span>
-            <span><i class="swatch" style="background:#fde7e7"></i>Company shutdown</span>
+          <span><i class="swatch" style="background:var(--team1)"></i>Team 1 off</span>
+          <span><i class="swatch" style="background:var(--team2)"></i>Team 2 off</span>
+          <span><i class="swatch" style="background:var(--off)"></i>Weekend</span>
+          <span><i class="swatch" style="background:var(--warn-bg)"></i>Bank holiday</span>
+            <span><i class="swatch" style="background:var(--danger-bg)"></i>Company shutdown</span>
         </p>
       </section>
 
@@ -64,11 +67,11 @@
       <div id="tvMonths" class="tv-months cols-3"></div>
 
       <p class="legend">
-        <span><i class="swatch" style="background:#2457d6"></i>Approved leave</span>
-        <span><i class="swatch" style="background:#fde7e7"></i>Pending leave / shutdown</span>
-        <span><i class="swatch" style="background:#d9e6ff"></i>Team 1 off</span>
-        <span><i class="swatch" style="background:#e5f6dc"></i>Team 2 off</span>
-        <span><i class="swatch" style="background:#fff4d6"></i>Bank holiday</span>
+        <span><i class="swatch" style="background:var(--primary)"></i>Approved leave</span>
+        <span><i class="swatch" style="background:var(--danger-bg)"></i>Pending leave / shutdown</span>
+        <span><i class="swatch" style="background:var(--team1)"></i>Team 1 off</span>
+        <span><i class="swatch" style="background:var(--team2)"></i>Team 2 off</span>
+        <span><i class="swatch" style="background:var(--warn-bg)"></i>Bank holiday</span>
       </p>
     </div>
   </main>
@@ -76,8 +79,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=13"></script>
-  <script src="assets/app.js?v=13"></script>
+  <script src="assets/config.js?v=15"></script>
+  <script src="assets/app.js?v=15"></script>
 </body>
 
 </html>
