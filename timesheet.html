@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>My timesheet</title>
-  <link rel="stylesheet" href="assets/style.css?v=12">
+  <link rel="stylesheet" href="assets/style.css?v=13">
 </head>
 
 <body data-page="ts-entry">
@@ -30,6 +30,10 @@
       <p>
         <span id="sheetStatus"></span>
         <span id="sheetNote" class="lead"></span>
+      </p>
+      <p class="lead">
+        Finished after midnight? Choose your finish time as normal. The job stops at 00:00 and the time after
+        midnight is added to the next day with the same details.
       </p>
     </section>
 
@@ -63,9 +67,9 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=12"></script>
-  <script src="assets/app.js?v=12"></script>
-  <script src="assets/timesheet.js?v=12"></script>
+  <script src="assets/config.js?v=13"></script>
+  <script src="assets/app.js?v=13"></script>
+  <script src="assets/timesheet.js?v=13"></script>
 </body>
 
 </html>

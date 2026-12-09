@@ -531,6 +531,22 @@ function onSheetChange(ev) {
       if (mEl.value === '') mEl.value = '00';
       t.obj[t.f] = `${hEl.value}:${mEl.value}`;
     }
+    const jc = el.closest('.jobc');
+    const date = jc.dataset.day, idx = Number(jc.dataset.j);
+    if (t.f === 'to' && endsBeforeStart(t.obj)) {
+      // To is earlier than From: the job runs past midnight, so the rest moves to the next day
+      touchSheet();
+      tsSplitOverMidnight(date, idx);
+      return;
+    }
+    if (t.f === 'from' && endsBeforeStart(t.obj)) {
+      t.obj.to = '';
+      renderEntry();
+      say('note', 'The To time was cleared because it was before the new From time.', 'error');
+      touchSheet();
+      scheduleSave(true);
+      return;
+    }
   } else if (el.type === 'checkbox') {
     t.obj[t.f] = el.checked;
     if (t.f === 'workshop') renderEntry();   // hides or shows the job number and customer boxes
@@ -541,6 +557,67 @@ function onSheetChange(ev) {
   touchSheet();
   refreshTotals();
   scheduleSave(true);
+}
+
+// To before From (00:00 counts as the end of the day, so it is allowed)
+const endsBeforeStart = j => !!(j.from && j.to && j.to !== '00:00' && toMin(j.to) < toMin(j.from));
+
+// A job that finishes after midnight: this day runs to 00:00 and the time after midnight becomes
+// a copy of the job on the next day (which may be in next week's timesheet).
+async function tsSplitOverMidnight(date, idx) {
+  const day = ENT.days[date];
+  const job = day.jobs[idx];
+  const end = job.to;
+  const next = addDays(date, 1);
+  const copyOf = () => ({ ...blankJob(), jobNo: job.jobNo, customer: job.customer, workshop: job.workshop,
+    from: '00:00', to: end, assignedBy: job.assignedBy, assignedOther: job.assignedOther, callOut: job.callOut, noDinner: job.noDinner });
+  const place = nd => {
+    // update the earlier copy if this job was split before, otherwise use an empty row, otherwise add one
+    const same = nd.jobs.find(j => j.from === '00:00' && j.jobNo === job.jobNo && j.customer === job.customer && !!j.workshop === !!job.workshop);
+    if (same) { same.to = end; return; }
+    const blank = nd.jobs.findIndex(j => !jobHasData(j));
+    if (blank >= 0) nd.jobs[blank] = copyOf(); else nd.jobs.push(copyOf());
+    if (!nd.vanReg && day.vanReg) nd.vanReg = day.vanReg;
+  };
+  const nextWs = mondayOf(next);
+  job.to = '00:00';
+
+  if (nextWs === ENT.weekStart) {
+    place(ENT.days[next]);
+    renderEntry();
+    scheduleSave(true);
+    say('note', `That job runs past midnight, so ${end} onwards has been added on ${dayName(next)} ${shortDate(next)} with the same details.`, 'ok');
+    return;
+  }
+
+  // Sunday night into next week: write it into next week's timesheet
+  try {
+    const uid = ENT.s.user.uid;
+    const snap = await db.collection('timesheets').where('userId', '==', uid).where('weekStart', '==', nextWs).get();
+    const existing = snap.empty ? null : snap.docs[0].data();
+    if (existing && (existing.status === 'in_review' || existing.status === 'approved')) {
+      job.to = end;
+      renderEntry();
+      say('note', `Next week's timesheet is already locked, so the time after midnight could not be added there. Ask an administrator.`, 'error');
+      return;
+    }
+    const days = normDays(existing && existing.days, nextWs);
+    place(days[next]);
+    const info = weekInfo(nextWs, ENT.ts);
+    const payload = {
+      userId: uid, employeeId: ENT.emp.id, employeeName: ENT.emp.displayName, weekStart: nextWs, weekNo: info.weekNo, taxYear: info.label,
+      days, status: existing && existing.status === 'submitted' ? 'draft' : (existing ? existing.status : 'draft'), updatedAt: TS()
+    };
+    if (!existing) payload.createdAt = TS();
+    await db.collection('timesheets').doc(`${uid}_${nextWs}`).set(payload, { merge: true });
+    renderEntry();
+    scheduleSave(true);
+    say('note', `That job runs past midnight, so ${end} onwards has been added to next week's timesheet on ${dayName(next)} ${shortDate(next)}.`, 'ok');
+  } catch (err) {
+    job.to = end;
+    renderEntry();
+    say('note', 'Could not add the time after midnight to next week: ' + (err.code || err.message), 'error');
+  }
 }
 
 function tsAddJob(date) {
@@ -621,6 +698,7 @@ function validateSheet() {
       if (!j.workshop && !j.customer.trim()) return `${where}: enter the customer.`;
       if (!j.from || !j.to) return `${where}: enter both the From and To times.`;
       if (toMin(j.from) === toMin(j.to)) return `${where}: From and To are the same time.`;
+      if (endsBeforeStart(j)) return `${where}: To cannot be before From. For a job past midnight, choose the finish time and the rest moves to the next day.`;
       if (!j.assignedBy) return `${where}: choose who assigned the job.`;
       if (j.assignedBy === 'Other' && !j.assignedOther.trim()) return `${where}: type the name of who assigned the job.`;
     }
@@ -844,6 +922,14 @@ async function onReviewChange(ev) {
   let newV = el.type === 'checkbox' ? el.checked : el.value;
   if (typeof newV === 'string') newV = newV.trim();
   if (newV === oldV) return;
+  if (f === 'from' || f === 'to') {
+    const test = { from: f === 'from' ? newV : target.from, to: f === 'to' ? newV : target.to };
+    if (endsBeforeStart(test)) {
+      renderReview();
+      say('reviewMsg', 'To cannot be before From. For a job past midnight, finish it at 00:00 and add a second row on the next day.', 'error');
+      return;
+    }
+  }
   const before = clone(c.days);
   target[f] = newV;
   if (!isDay) target.approved = false;   // an edited job needs approving again

@@ -2,6 +2,12 @@
 
 Static site for GitHub Pages + Firebase Authentication + Cloud Firestore. All data comes from `Company_Holiday_Tracker.xlsx` via the one-time setup button on the sign-in page.
 
+## Version 13
+* **Over midnight:** if To is earlier than From (e.g. 18:00 to 02:00) the job stops at 00:00 and a copy (job number, customer, Workshop, assigned by, call out, no dinner) is added on the next day from 00:00 to the finish time. A Sunday night job goes into next week's timesheet. Admins cannot save a To before From.
+* **Holidays beyond entitlement:** employees can book more than they have. Entitlement is used in date order, so the earliest holidays are paid. A warning appears while choosing dates (and a confirmation on sending) when days will be unpaid, or when the new dates use entitlement before a later holiday and make that one unpaid. "My requests" and the admin approval queue show the unpaid days, and the employee page has an Unpaid days box.
+* **Total days used** now says it is holidays + company shutdown + bank holidays.
+* **Phones:** date boxes stay inside the screen; the Weekly Planner scrolls sideways with the names fixed at the left.
+
 ## Version 12: timesheet and phone update
 * **Holidays on the timesheet:** approved holidays show on the day they are booked (green label); requests still waiting for approval show as "awaiting approval". A week that is only holiday can be submitted.
 * **Workshop:** each job row has a Workshop tick. It needs no job number or customer.

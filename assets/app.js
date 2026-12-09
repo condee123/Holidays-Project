@@ -8,7 +8,7 @@ const auth = firebase.auth();
 const db = firebase.firestore();
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '12';
+const APP_VERSION = '13';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const homeFor = role => (role === 'admin' ? 'admin.html' : role === 'display' ? 'calendar.html' : 'employee.html');
@@ -244,6 +244,39 @@ function defaultsFor(team, start, set) {
 // Days taken off the allowance by a request (a birthday day is not deducted)
 const deducted = r => (r.deduct !== undefined ? r.deduct : r.days);
 
+/* Paid and unpaid holiday. Employees may book more than their entitlement. The entitlement is used up in date
+   order, so the earliest holidays in the year are paid and anything after it runs out is unpaid.
+   items: [{ key, date, days }]. pool: entitlement left once bank holidays and shutdown are taken. */
+function allocateLeave(items, pool) {
+  const sorted = items.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.key).localeCompare(String(b.key)));
+  let left = Math.max(0, pool);
+  const out = {};
+  sorted.forEach(it => {
+    const paid = Math.min(it.days, left);
+    left = Math.round((left - paid) * 100) / 100;
+    out[it.key] = { paid, unpaid: Math.round((it.days - paid) * 100) / 100 };
+  });
+  return out;
+}
+
+// Warnings to show when a new request would be unpaid, or would push a later holiday into unpaid
+function unpaidWarnings(t, item) {
+  const before = allocateLeave(t.items, t.pool);
+  const after = allocateLeave([...t.items, item], t.pool);
+  const self = after[item.key].unpaid;
+  const displaced = t.items.filter(it => after[it.key].unpaid > before[it.key].unpaid + 0.001);
+  const out = [];
+  if (self > 0) {
+    out.push(`All of your holiday entitlement has been used. ${fmt(self)} of these ${fmt(item.days)} day(s) will be unpaid.`);
+  }
+  if (displaced.length) {
+    const list = displaced.map(it => `${dateGB(it.date)}${it.label ? ' (' + it.label + ')' : ''}`).join(', ');
+    const extra = sum(displaced, it => after[it.key].unpaid - before[it.key].unpaid);
+    out.push(`Entitlement is used in date order, so this request uses entitlement before your later holiday on ${list}. ${fmt(extra)} day(s) of that will become unpaid. Entitlement must be taken before unpaid holidays can be used.`);
+  }
+  return out;
+}
+
 function summarise(emp, reqs, logs, set, rota) {
   const inYear = d => d >= set.holidayYearStart && d <= set.holidayYearEnd;
   const rules2 = set.bankHolidayRule === 2;
@@ -258,8 +291,16 @@ function summarise(emp, reqs, logs, set, rota) {
   const total = emp.allowanceDays + emp.carryoverDays + emp.longServiceDays + (rules2 ? 0 : emp.accrualDays);
   const booked = logged + approved;
   const used = booked + shutdown + bank;
+  const items = [
+    ...logs.filter(l => l.leaveType === 'Annual Leave' && inYear(l.date)).map((l, i) => ({ key: 'log:' + (l.id || i), date: l.date, days: l.days, label: 'recorded leave' })),
+    ...reqs.filter(r => (r.status === 'approved' || r.status === 'pending') && inYear(r.startDate) && deducted(r) > 0)
+      .map(r => ({ key: r.id, date: r.startDate, days: deducted(r), label: (r.endDate && r.endDate !== r.startDate ? 'to ' + dateGB(r.endDate) : '') }))
+  ];
+  const pool = total - shutdown - bank;
+  const alloc = allocateLeave(items, pool);
+  const unpaid = sum(Object.values(alloc), a => a.unpaid);
   return {
-    total, booked, shutdown, bank, used, pending,
+    total, booked, shutdown, bank, used, pending, items, pool, alloc, unpaid,
     available: total - used - pending,
     rules2, accrual: rules2 ? 0 : emp.accrualDays,
     sickDays, bradford: sick.length * sick.length * sickDays
@@ -686,19 +727,21 @@ async function initEmployee() {
   const t = summarise(e, reqs, logs, set, rota);
 
   $('tiles').innerHTML = `
-    <div class="tile primary"><div class="label">Available to book</div><div class="value">${fmt(t.available)}</div></div>
+    <div class="tile primary"><div class="label">Available to book</div><div class="value">${fmt(Math.max(0, t.available))}</div></div>
     <div class="tile"><div class="label">Total entitlement</div><div class="value">${fmt(t.total)}</div></div>
-    <div class="tile"><div class="label">Total days used</div><div class="value">${fmt(t.used)}</div></div>
+    <div class="tile"><div class="label">Total days used</div><div class="value">${fmt(t.used)}</div>
+      <div class="sub">Holidays ${fmt(t.booked)} + company shutdown ${fmt(t.shutdown)} + bank holidays ${fmt(t.bank)}</div></div>
     <div class="tile"><div class="label">Holidays booked</div><div class="value">${fmt(t.booked)}</div></div>
     <div class="tile"><div class="label">Bank holidays</div><div class="value">${fmt(t.bank)}</div></div>
     <div class="tile"><div class="label">Company shutdown</div><div class="value">${fmt(t.shutdown)}</div></div>
-    <div class="tile"><div class="label">Awaiting approval</div><div class="value">${fmt(t.pending)}</div></div>`;
+    <div class="tile"><div class="label">Awaiting approval</div><div class="value">${fmt(t.pending)}</div></div>${t.unpaid > 0 ? `
+    <div class="tile warn"><div class="label">Unpaid days</div><div class="value">${fmt(t.unpaid)}</div><div class="sub">Booked after your entitlement ran out</div></div>` : ''}`;
   $('breakdown').textContent = `Entitlement = annual allowance ${fmt(e.allowanceDays)} + carryover ${fmt(e.carryoverDays)} + long service ${fmt(e.longServiceDays)}${t.rules2 ? '' : ' + bank holiday accrual ' + fmt(t.accrual)}. Total days used = ${fmt(t.booked)} holidays booked + ${fmt(t.bank)} bank holidays + ${fmt(t.shutdown)} company shutdown. Sick days recorded: ${fmt(t.sickDays)} · Bradford Factor: ${fmt(t.bradford)}.`;
 
   $('rows').innerHTML = reqs.length ? reqs.map(x => `
     <tr>
       <td>${esc(dateGB(x.startDate))}${x.endDate !== x.startDate ? ' – ' + esc(dateGB(x.endDate)) : ''} ${x.session === 'AM' || x.session === 'PM' ? esc(x.session) : ''}</td>
-      <td>${fmt(x.days)}${x.birthday ? ' <small>(incl. birthday day)</small>' : ''}</td>
+      <td>${fmt(x.days)}${x.birthday ? ' <small>(incl. birthday day)</small>' : ''}${t.alloc[x.id] && t.alloc[x.id].unpaid > 0 ? `<br><small class="unpaid">${fmt(t.alloc[x.id].unpaid)} unpaid</small>` : ''}</td>
       <td><span class="pill ${esc(x.status)}">${esc(x.status)}</span></td>
       <td>${esc(x.reason)}${x.adminNote ? ` <small>(${esc(x.adminNote)})</small>` : ''}</td>
     </tr>`).join('') : '<tr><td colspan="4" class="empty">No requests yet.</td></tr>';
@@ -729,13 +772,23 @@ async function initEmployee() {
     return { a, b, k, days, deduct: days - (cb.checked ? 1 : 0) };
   };
 
+  // Messages about unpaid days for the dates currently chosen
+  const unpaidFor = c => (c.deduct > 0 ? unpaidWarnings(t, { key: 'new', date: c.a, days: c.deduct, label: '' }) : []);
+
   const preview = () => {
     const c = calc();
-    if (!c.a || !$('end').value) return say('preview', '');
-    if (!c.days) return say('preview', 'No bookable days in that range (weekend, bank holiday, company shutdown or your rest day).');
-    say('preview', cb.checked
+    const box = $('preview');
+    box.className = 'note';
+    if (!c.a || !$('end').value) { box.textContent = ''; return; }
+    if (!c.days) { box.textContent = 'No bookable days in that range (weekend, bank holiday, company shutdown or your rest day).'; return; }
+    box.textContent = cb.checked
       ? `${fmt(c.days)} day(s) requested; the birthday day covers 1, so ${fmt(Math.max(c.deduct, 0))} day(s) come off your allowance.`
-      : `This will use ${fmt(c.days)} day(s) of your allowance.`);
+      : `This will use ${fmt(c.days)} day(s) of your allowance.`;
+    const warn = unpaidFor(c);
+    if (warn.length) {
+      box.className = 'note warn';
+      box.innerHTML = esc(box.textContent) + warn.map(w => `<br><b>${esc(w)}</b>`).join('');
+    }
   };
   ['start', 'end', 'kind', 'birthday'].forEach(id => { $(id).onchange = preview; });
 
@@ -746,9 +799,10 @@ async function initEmployee() {
     if (c.a < set.holidayYearStart || c.b > set.holidayYearEnd) return say('note', `Requests are currently open for ${dateGB(set.holidayYearStart)} – ${dateGB(set.holidayYearEnd)} only.`, 'error');
     if (c.days <= 0) return say('note', 'No bookable days in that range.', 'error');
     if (cb.checked && (c.k !== 'FULL' || c.days < 1)) return say('note', 'Your birthday day must be part of a full-day request.', 'error');
-    if (c.deduct > t.available) return say('note', `Not enough allowance (${fmt(t.available)} days available).`, 'error');
     const clash = reqs.some(r => r.status !== 'rejected' && r.startDate <= c.b && r.endDate >= c.a && (r.session === 'FULL' || c.k === 'FULL' || r.session === c.k));
     if (clash) return say('note', 'You already have a request covering those dates.', 'error');
+    const warn = unpaidFor(c);
+    if (warn.length && !confirm(warn.join('\n\n') + '\n\nDo you still want to send this request?')) return;
 
     try {
       const ref = db.collection('holidayRequests').doc();
@@ -767,7 +821,7 @@ async function initEmployee() {
       await batch.commit();
       $('request').reset();
       $('employee').value = e.displayName;
-      say('note', 'Request sent for approval.', 'ok');
+      say('note', warn.length ? 'Request sent for approval. Some of these days will be unpaid.' : 'Request sent for approval.', warn.length ? '' : 'ok');
       initEmployee();
     } catch (err) { say('note', err.message, 'error'); }
   };
@@ -789,15 +843,27 @@ async function initAdmin() {
 
 async function loadQueue() {
   try {
-    const [rs, es, cs] = await Promise.all([
+    const set = await getSettings();
+    const [rs, es, cs, allReq, allLog, rota] = await Promise.all([
       db.collection('holidayRequests').where('status', '==', 'pending').get(),
       db.collection('employees').get(),
-      db.collection('calendarEntries').get()
+      db.collection('calendarEntries').get(),
+      db.collection('holidayRequests').get(),
+      db.collection('holidayLog').get(),
+      getRotaSafe(set)
     ]);
     const emp = Object.fromEntries(es.docs.map(d => [d.id, normEmp(d.id, d.data())]));
     NAMES = Object.fromEntries(Object.values(emp).filter(x => x.hasName).map(x => [x.id, x.displayName]));
     const entries = cs.docs.map(d => ({ id: d.id, ...d.data() }));
     const rows = rs.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => String(x.startDate || '').localeCompare(String(y.startDate || '')));
+    // Unpaid days per request (entitlement is used up in date order)
+    const reqsAll = allReq.docs.map(d => ({ id: d.id, ...d.data() }));
+    const logsAll = allLog.docs.map(d => ({ id: d.id, ...d.data() }));
+    const unpaidOf = {};
+    Object.values(emp).filter(x => x.hasName).forEach(x => {
+      const t = summarise(x, reqsAll.filter(r => r.employeeId === x.id), logsAll.filter(l => l.employeeId === x.id), set, rota);
+      Object.entries(t.alloc).forEach(([k, a]) => { unpaidOf[k] = a.unpaid; });
+    });
 
     $('pending').innerHTML = rows.length ? rows.map(x => {
       const others = entries.filter(en => en.id !== x.id && en.startDate <= x.endDate && en.endDate >= x.startDate)
@@ -809,7 +875,7 @@ async function loadQueue() {
           <button type="button" class="linkbtn" data-action="cal-goto" data-date="${esc(x.startDate)}">${esc(dateGB(x.startDate))}${x.endDate !== x.startDate ? ' – ' + esc(dateGB(x.endDate)) : ''}</button>
           ${x.session !== 'FULL' ? esc(x.session) : ''}
         </td>
-        <td>${fmt(x.days)}${x.birthday ? '<br><small>incl. birthday day</small>' : ''}</td>
+        <td>${fmt(x.days)}${x.birthday ? '<br><small>incl. birthday day</small>' : ''}${unpaidOf[x.id] > 0 ? `<br><small class="unpaid">${fmt(unpaidOf[x.id])} unpaid</small>` : ''}</td>
         <td>${esc(x.reason)}</td>
         <td>${others.length ? others.join('<br>') : '<small>Nobody else</small>'}</td>
         <td>
