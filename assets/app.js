@@ -8,7 +8,7 @@ const auth = firebase.auth();
 let db = firebase.firestore();   // swapped for a view-only copy while an admin is viewing as an employee
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '21';
+const APP_VERSION = '22';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -135,12 +135,28 @@ const DEFAULT_SETTINGS = {
   teams: ['5-Day Week', 'Team 1', 'Team 2']
 };
 
+// Things that rarely change (company settings, the rota, bank holidays, the name list) are kept on the device for
+// 10 minutes, so most page loads skip those database reads. Admin changes clear the saved copies straight away.
+const MEMO_TTL = 10 * 60 * 1000;
+async function memo(key, fetcher) {
+  try {
+    const raw = localStorage.getItem('mc:' + key);
+    if (raw) { const o = JSON.parse(raw); if (Date.now() - o.t < MEMO_TTL) return o.v; }
+  } catch (_) { /* storage unavailable: just fetch */ }
+  const v = await fetcher();
+  try { localStorage.setItem('mc:' + key, JSON.stringify({ t: Date.now(), v })); } catch (_) { /* full or blocked: fine */ }
+  return v;
+}
+function bustCache() {
+  try { Object.keys(localStorage).filter(k => k.startsWith('mc:')).forEach(k => localStorage.removeItem(k)); } catch (_) { /* ignore */ }
+}
+
 let _settings = null;
 async function getSettings() {
   if (_settings) return _settings;
   try {
-    const snap = await db.doc('settings/company').get();
-    _settings = { ...DEFAULT_SETTINGS, ...(snap.exists ? snap.data() : {}) };
+    const data = await memo('settings', async () => { const snap = await db.doc('settings/company').get(); return snap.exists ? snap.data() : {}; });
+    _settings = { ...DEFAULT_SETTINGS, ...data };
     return _settings;
   } catch (err) {
     reportError(err, 'Could not load the company settings (using defaults)');
@@ -149,11 +165,13 @@ async function getSettings() {
 }
 
 async function getRota(from, to) {
-  const snap = await db.collection('rotaDays')
-    .orderBy(firebase.firestore.FieldPath.documentId()).startAt(from).endAt(to).get();
-  const map = {};
-  snap.docs.forEach(d => { map[d.id] = d.data(); });
-  return map;
+  return memo(`rota:${from}:${to}`, async () => {
+    const snap = await db.collection('rotaDays')
+      .orderBy(firebase.firestore.FieldPath.documentId()).startAt(from).endAt(to).get();
+    const map = {};
+    snap.docs.forEach(d => { map[d.id] = d.data(); });
+    return map;
+  });
 }
 
 async function getRotaSafe(set) {
@@ -337,6 +355,8 @@ async function guard(opts = {}) {
   if (!user) { location.href = 'index.html'; return; }
 
   const realDb = db;
+  // Ask for the profile and the person's employee record at the same time (the usual case)
+  const empP = realDb.collection('employees').where('userId', '==', user.uid).limit(1).get().catch(() => null);
   const ps = await realDb.collection('profiles').doc(user.uid).get();
   if (!ps.exists || ps.data().loginRetired) { await auth.signOut(); location.href = 'index.html'; return; }
   let realProfile = ps.data();
@@ -376,7 +396,7 @@ async function guard(opts = {}) {
   let emp;
   if (viewing) emp = viewing.emp;
   else {
-    const eq = await realDb.collection('employees').where('userId', '==', dataUid).limit(1).get();
+    const eq = dataUid === user.uid && (await empP) ? await empP : await realDb.collection('employees').where('userId', '==', dataUid).limit(1).get();
     emp = eq.empty ? null : normEmp(eq.docs[0].id, eq.docs[0].data());
   }
 
@@ -491,6 +511,7 @@ function buildNav(p, emp) {
 async function logout() {
   try { sessionStorage.setItem('justLoggedOut', '1'); } catch (_) { /* ignore */ }
   setViewAs('');
+  bustCache();
   // Never let a slow sign-out leave the page hanging
   try { await Promise.race([auth.signOut(), sleep(3000)]); } catch (_) { /* ignore */ }
   location.replace('index.html');
@@ -734,6 +755,7 @@ async function authUser(secApp, email) {
 }
 
 async function runSetup() {
+  bustCache();
   const S = window.SEED;
   const btn = $('setupBtn');
   if (!S) return say('setupMsg', 'seed-data.js is missing.', 'error');
@@ -912,18 +934,20 @@ async function initEmployee() {
     return;
   }
   const e = s.emp;
-  const set = await getSettings();
-  const rota = await getRotaSafe(set);
-  const year = Number(set.holidayYearStart.slice(0, 4));
   $('hello').textContent = 'Hello, ' + e.displayName;
   $('employee').value = e.displayName;
-  $('yearInfo').textContent = `Holiday year ${dateGB(set.holidayYearStart)} – ${dateGB(set.holidayYearEnd)} · ${e.team}`;
-
-  const [rq, lg, bd] = await Promise.all([
+  $('tiles').innerHTML = '<div class="tile"><div class="label">Loading your allowance…</div><div class="value">…</div></div>';
+  // Start every read at once instead of one after another
+  const reads = Promise.all([
     db.collection('holidayRequests').where('userId', '==', s.user.uid).get(),
     db.collection('holidayLog').where('userId', '==', s.user.uid).get(),
     db.collection('birthdayUse').where('userId', '==', s.user.uid).get()
   ]);
+  const set = await getSettings();
+  const rotaP = getRotaSafe(set);
+  const year = Number(set.holidayYearStart.slice(0, 4));
+  $('yearInfo').textContent = `Holiday year ${dateGB(set.holidayYearStart)} – ${dateGB(set.holidayYearEnd)} · ${e.team}`;
+  const [[rq, lg, bd], rota] = await Promise.all([reads, rotaP]);
   const reqs = rq.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => String(y.startDate || '').localeCompare(String(x.startDate || '')));
   const logs = lg.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => String(y.date || '').localeCompare(String(x.date || '')));
   const birthdayUsed = bd.docs.map(d => d.data()).find(b => b.year === year);
@@ -1221,6 +1245,7 @@ async function saveShutdowns(ev) {
   }
   try {
     await db.doc('settings/company').set({ shutdowns: list, updatedAt: TS() }, { merge: true });
+    bustCache();
     _settings = null;
     say('shutdownNote', 'Shutdown dates saved. Every employee’s balance now includes them.', 'ok');
   } catch (err) { say('shutdownNote', err.message, 'error'); reportError(err, 'Saving shutdown dates'); return; }
@@ -1358,6 +1383,7 @@ async function applyBankHolidayRules() {
       await batch.commit();
     }
     await db.doc('settings/company').set({ bankHolidayRule: 2, team1Accrual: 0, team2Accrual: 0, updatedAt: TS() }, { merge: true });
+    bustCache();
     _settings = null;
     say('ruleNote', `Done. ${people.length} employees updated.`, 'ok');
     $('ruleCard').hidden = true;
@@ -1629,12 +1655,15 @@ async function initCalendar() {
   if (!s) return;
   if (s.p.role === 'display') { await initDisplay(); return; }
   await setupCalendar();
+  draw();   // the month shows first; the bank holiday list below it fills in when it arrives
   try {
-    const bh = await db.collection('bankHolidays').orderBy(firebase.firestore.FieldPath.documentId()).get();
-    $('bhRows').innerHTML = bh.docs.map(d => `<tr><td>${esc(dateGB(d.id))}</td><td>${esc(d.data().name)}</td></tr>`).join('')
+    const bh = await memo('bankHolidays', async () => {
+      const snap = await db.collection('bankHolidays').orderBy(firebase.firestore.FieldPath.documentId()).get();
+      return snap.docs.map(d => ({ id: d.id, name: d.data().name }));
+    });
+    $('bhRows').innerHTML = bh.map(d => `<tr><td>${esc(dateGB(d.id))}</td><td>${esc(d.name)}</td></tr>`).join('')
       || '<tr><td colspan="2" class="empty">None loaded.</td></tr>';
   } catch (err) { reportError(err, 'Bank holidays'); }
-  draw();
 }
 
 function changeMonth(n) { monthDate.setMonth(monthDate.getMonth() + n); draw(); }
@@ -1683,12 +1712,15 @@ function monthCells(y, m, entries, rota, set) {
 // Leave entries and rota days between two dates
 async function loadRange(fIso, lIso, noteId) {
   try {
-    const [es, rota] = await Promise.all([
-      db.collection('calendarEntries').where('startDate', '<=', lIso).get(),
-      getRota(fIso, lIso)
+    // Only leave that could touch this period: it must start before the end, and (allowing for up to
+    // 90 days of continuous leave) not before 90 days ahead of the start. Older entries are never downloaded.
+    const back = new Date(fIso + 'T12:00:00'); back.setDate(back.getDate() - 90);
+    const [es, rota, names] = await Promise.all([
+      db.collection('calendarEntries').where('startDate', '>=', iso(back)).where('startDate', '<=', lIso).get(),
+      getRota(fIso, lIso),
+      memo('directory', async () => { try { const dir = await db.collection('loginDirectory').get(); return Object.fromEntries(dir.docs.map(d => [d.id, d.data().displayName])); } catch (_) { return null; } })
     ]);
-    try { const dir = await db.collection('loginDirectory').get(); DIRNAMES = Object.fromEntries(dir.docs.map(d => [d.id, d.data().displayName])); }
-    catch (_) { /* names are optional: initials still show */ }
+    if (names) DIRNAMES = names;   // names are optional: initials still show without them
     say(noteId, '');
     return { ok: true, entries: es.docs.map(d => d.data()).filter(x => x.endDate >= fIso), rota };
   } catch (err) {

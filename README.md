@@ -2,6 +2,12 @@
 
 Static site for GitHub Pages + Firebase Authentication + Cloud Firestore. All data comes from `Company_Holiday_Tracker.xlsx` via the one-time setup button on the sign-in page.
 
+## Version 22: faster loading on phones
+* **My Holidays page:** the settings, rota and your requests are now fetched at the same time instead of one after another, and a "Loading your allowance…" tile shows straight away.
+* **Company calendar:** the month draws first and the bank holiday list fills in afterwards. It only downloads leave that could touch the month on screen (not every booking ever made), and moving between months is lighter.
+* **Saved on the device for 10 minutes:** company settings, the rota, the bank holiday list and the name list (they rarely change). Logging out, or an admin changing shutdown dates or the bank holiday rules, clears them straight away. Leave requests and the calendar's leave entries are always fetched live.
+* **Sign-in check:** your profile and employee record are now requested together.
+
 ## Version 21: Admin Tools page, password resets without Blaze
 * **Admin Tools page** (new `admin-tools.html`, "Admin Tools" in the admin menu). It now holds the tools that used to sit on the Employees page: Password resets, Company shutdown dates, Office TV calendar login, Test login and the one-off bank holiday rules update. The Employees page is just the employee table and Add employee.
 * **Password resets need no paid plan and no Cloud Function.** On **Admin Tools > Password resets**, type a temporary password (or press "Make one up"), then press Reset password next to a request, or pick anyone in the list. Tell the person the temporary password. They sign in with it as usual (choose their name) and are asked to choose their own. How it works: the person gets a new hidden sign-in with that password, linked to their existing record, so all their holidays and timesheets stay attached. The old password stops working. The admin home page shows a notice when requests are waiting.
