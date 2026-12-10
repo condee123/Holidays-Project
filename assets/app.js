@@ -6,9 +6,46 @@
 
 const auth = firebase.auth();
 let db = firebase.firestore();   // swapped for a view-only copy while an admin is viewing as an employee
+// Phones on mobile data or behind proxies often stall on Firestore's streaming connection (long blank waits, or a
+// page that only works after a refresh). Plain long-polling is slightly slower on a perfect connection but reliable.
+try { db.settings({ experimentalForceLongPolling: true, useFetchStreams: false }); } catch (_) { /* already started */ }
+
+// A visible "loading" strip so a slow connection never looks like a blank page, with a Retry button if it takes long
+let loadTimer = null;
+function showLoading() {
+  if (document.getElementById('loadingBar')) return;
+  const bar = document.createElement('div');
+  bar.id = 'loadingBar'; bar.className = 'loadbar'; bar.setAttribute('role', 'status');
+  bar.innerHTML = '<span class="spin" aria-hidden="true"></span><span id="loadingText">Loading, please wait…</span>';
+  document.body.prepend(bar);
+  loadTimer = setTimeout(() => {
+    const t = document.getElementById('loadingText');
+    if (t) t.innerHTML = 'Still loading, the connection looks slow. <button type="button" class="small" data-action="reload">Try again</button>';
+  }, 8000);
+}
+function hideLoading() {
+  clearTimeout(loadTimer);
+  const bar = document.getElementById('loadingBar');
+  if (bar) bar.remove();
+}
+function showLoadError(err) {
+  hideLoading();
+  const bar = document.createElement('div');
+  bar.className = 'loadbar error'; bar.setAttribute('role', 'alert');
+  bar.innerHTML = 'This page could not finish loading (' + esc((err && (err.code || err.message)) || 'unknown problem') + '). <button type="button" class="small" data-action="reload">Try again</button>';
+  document.body.prepend(bar);
+}
+// Retry a read a couple of times: the first attempt on a phone often fails while the connection is waking up
+async function withRetry(fn, tries = 3) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try { return await fn(); } catch (err) { last = err; if (err && err.code === 'permission-denied') throw err; await sleep(700 * (i + 1)); }
+  }
+  throw last;
+}
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '22';
+const APP_VERSION = '23';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -99,6 +136,7 @@ const byName = (a, b) => (a.hasName === b.hasName ? a.displayName.localeCompare(
 
 const ACTIONS = {
   logout,
+  reload: () => location.reload(),
   'viewas-exit': () => { setViewAs(''); location.href = 'home.html'; },
   resetPw,
   'cal-prev': () => changeMonth(-1),
@@ -351,20 +389,21 @@ function currentUser() {
 }
 
 async function guard(opts = {}) {
+  showLoading();
   const user = await currentUser();
   if (!user) { location.href = 'index.html'; return; }
 
   const realDb = db;
   // Ask for the profile and the person's employee record at the same time (the usual case)
   const empP = realDb.collection('employees').where('userId', '==', user.uid).limit(1).get().catch(() => null);
-  const ps = await realDb.collection('profiles').doc(user.uid).get();
+  const ps = await withRetry(() => realDb.collection('profiles').doc(user.uid).get());
   if (!ps.exists || ps.data().loginRetired) { await auth.signOut(); location.href = 'index.html'; return; }
   let realProfile = ps.data();
   // After a password reset the person signs in with a new login whose small profile points at their real one
   // (dataUid). Everything (data, role, permissions) then lives under that original id.
   const dataUid = realProfile.dataUid || user.uid;
   if (realProfile.dataUid) {
-    const rp = await realDb.collection('profiles').doc(realProfile.dataUid).get();
+    const rp = await withRetry(() => realDb.collection('profiles').doc(realProfile.dataUid).get());
     if (!rp.exists) { await auth.signOut(); location.href = 'index.html'; return; }
     realProfile = { ...rp.data(), mustChangePassword: realProfile.mustChangePassword === true };
   }
@@ -404,6 +443,7 @@ async function guard(opts = {}) {
   buildNav(p, emp);
   if (realProfile.role === 'admin') mountViewAs(realDb, viewing);
   if (p.role === 'admin') keepNameListFresh();
+  hideLoading();
   return { user: viewing || dataUid !== user.uid ? { ...user, uid } : user, p, emp, viewing: !!viewing };
 }
 
@@ -1812,7 +1852,7 @@ document.body.insertAdjacentHTML('beforeend', `<footer class="ver">Version ${APP
 const INIT = { login: initLogin, change: initChange, employee: initEmployee, admin: initAdmin, employees: initEmployees, tools: initTools, log: initLog, calendar: initCalendar };
 function start() {
   if (fileMismatch()) return;
-  if (INIT[page]) INIT[page]();
+  if (INIT[page]) Promise.resolve().then(() => INIT[page]()).catch(err => { console.error(err); showLoadError(err); });
   else if (page) reportError(new Error('This page needs assets/timesheet.js uploaded next to assets/app.js.'), 'Page not ready');
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();

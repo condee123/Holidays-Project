@@ -2,6 +2,10 @@
 
 Static site for GitHub Pages + Firebase Authentication + Cloud Firestore. All data comes from `Company_Holiday_Tracker.xlsx` via the one-time setup button on the sign-in page.
 
+## Version 23: reliable loading on phones
+* **Connection fix.** The site now uses Firestore's long-polling connection. Phones on mobile data (and some Wi-Fi) stall on the default streaming connection, which is the likely cause of the ~15 second waits and of the home page staying blank until a refresh.
+* **Never a blank page.** A blue "Loading, please wait…" strip shows at the top of every page while it loads. After 8 seconds it says the connection looks slow and offers **Try again**. The first reads of your profile are retried automatically, and if a page still cannot load it shows a red message with **Try again** instead of staying empty.
+
 ## Version 22: faster loading on phones
 * **My Holidays page:** the settings, rota and your requests are now fetched at the same time instead of one after another, and a "Loading your allowance…" tile shows straight away.
 * **Company calendar:** the month draws first and the bank holiday list fills in afterwards. It only downloads leave that could touch the month on screen (not every booking ever made), and moving between months is lighter.

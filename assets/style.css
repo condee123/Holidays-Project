@@ -754,3 +754,12 @@ td[data-tip]:hover::after, td[data-tip]:focus::after, .tbox[data-tip]:hover::aft
 .pwalert a { color: #fff3c4; }
 .pwresult { background: #0f3a2a; border: 1px solid #34d399; color: #d1fae5; padding: 12px 14px; border-radius: 10px; }
 code.temp { font-size: 1.3rem; letter-spacing: .12em; padding: 2px 10px; border-radius: 6px; background: #052e22; color: #fff; user-select: all; }
+
+/* ---------- loading strip and load errors (version 23) ---------- */
+.loadbar { position: sticky; top: 0; z-index: 90; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px;
+  background: #10264a; color: #dbeafe; border-bottom: 1px solid #3b82f6; font-weight: 600; }
+.loadbar.error { background: #4a1010; color: #ffd6d6; border-bottom-color: #ff7b7b; }
+.loadbar button { margin-left: 4px; }
+.spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(147, 197, 253, .35); border-top-color: #93c5fd; animation: spin .8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
