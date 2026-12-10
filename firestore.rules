@@ -14,6 +14,11 @@ service cloud.firestore {
       return isStaff() && get(profilePath(request.auth.uid)).data.role == 'admin';
     }
 
+    // Admins can edit timesheets in review unless their profile says timesheetEdit: false
+    function canEditTs() {
+      return isAdmin() && get(profilePath(request.auth.uid)).data.get('timesheetEdit', true) == true;
+    }
+
     function employeeDoc(id) { return get(/databases/$(database)/documents/employees/$(id)).data; }
 
     // profiles/{uid}
@@ -110,7 +115,7 @@ service cloud.firestore {
     // the employee it belongs to can read it, admins can read and add to it.
     match /timesheetLog/{id} {
       allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
-      allow create: if isAdmin();
+      allow create: if canEditTs();
       allow update, delete: if false;
     }
 

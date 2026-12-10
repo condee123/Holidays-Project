@@ -353,10 +353,40 @@ async function loadEntryWeek() {
   ENT.days = normDays(data.days, ws);
   ENT.status = data.status || 'draft';
   ENT.original = data.original || null;
+  ENT.editedAfter = !!data.editedAfterSubmit;
   ENT.diff = tsDiff(data.original, data.days, ws);
   const [plan, hol, log] = await Promise.all([loadPlanForWeek(ws), loadHolidays(ENT.emp.id, ws), loadChangeLog(uid, ws)]);
   ENT.plan = plan; ENT.hol = hol; ENT.log = log;
   renderEntry();
+  watchEntry(uid, ws);
+}
+
+// Live view of the employee's own sheet: an administrator's edits, or a review starting, show up straight away
+function watchEntry(uid, ws) {
+  if (ENT.unsub) { try { ENT.unsub(); } catch (_) { /* ignore */ } ENT.unsub = null; }
+  try {
+    ENT.unsub = db.collection('timesheets').where('userId', '==', uid).where('weekStart', '==', ws).onSnapshot(async snap => {
+      if (snap.empty || ws !== ENT.weekStart || snap.metadata.hasPendingWrites || ENT.dirty) return;
+      const d = snap.docs[0].data();
+      const days = normDays(d.days, ws);
+      if ((d.status || 'draft') === ENT.status && sameData(days, ENT.days)) return;
+      ENT.days = days;
+      ENT.status = d.status || 'draft';
+      ENT.exists = true;
+      ENT.original = d.original || null;
+      ENT.editedAfter = !!d.editedAfterSubmit;
+      ENT.diff = tsDiff(d.original, d.days, ws);
+      try { ENT.log = await loadChangeLog(uid, ws); } catch (_) { /* keep the old log */ }
+      renderEntry();
+      if (ENT.locked) say('note', 'An administrator has opened this timesheet for review, so it is now locked.', 'ok');
+    }, err => console.warn('Live timesheet updates stopped:', err.message));
+  } catch (err) { console.warn('Live timesheet updates unavailable:', err.message); }
+}
+
+// Compare two sheets ignoring the order of keys (Firestore sorts them)
+function sameData(a, b) {
+  const norm = v => (Array.isArray(v) ? v.map(norm) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, norm(v[k])])) : v);
+  return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
 }
 
 // Optional link to the Weekly Planner: what the planner says this person is doing each day.
@@ -465,7 +495,7 @@ function daySection(date, day, locked) {
 
 const ENTRY_NOTES = {
   draft: 'Draft – your entries are saved automatically as you type. Press Save & submit when the week is done.',
-  submitted: 'Submitted – waiting for approval. You can still make changes until it is opened for review (changing it asks you to submit again).',
+  submitted: 'Submitted – waiting for approval. Any change you make is sent to the administrator straight away, until they open it for review.',
   in_review: 'This timesheet is being reviewed, so it is locked. Ask an administrator if something needs changing.',
   approved: 'This timesheet has been approved and is locked.'
 };
@@ -527,12 +557,9 @@ function fieldTarget(el) {
   return { obj: day.jobs[Number(jc.dataset.j)], f };
 }
 
+// A change after submitting stays Submitted and is pushed to the administrator straight away (flagged as changed)
 function touchSheet() {
-  if (ENT.status === 'submitted') {
-    ENT.status = 'draft';
-    $('sheetNote').textContent = ENTRY_NOTES.draft;
-    $('sheetStatus').innerHTML = statusPill('partial');
-  }
+  if (ENT.status === 'submitted') ENT.editedAfter = true;
 }
 
 function onSheetInput(ev) {
@@ -649,8 +676,9 @@ async function tsSplitOverMidnight(date, idx) {
     const info = weekInfo(nextWs, ENT.ts);
     const payload = {
       userId: uid, employeeId: ENT.emp.id, employeeName: ENT.emp.displayName, weekStart: nextWs, weekNo: info.weekNo, taxYear: info.label,
-      days, status: existing && existing.status === 'submitted' ? 'draft' : (existing ? existing.status : 'draft'), updatedAt: TS()
+      days, status: existing ? existing.status : 'draft', updatedAt: TS()
     };
+    if (existing && existing.status === 'submitted') { payload.editedAfterSubmit = true; payload.employeeEditedAt = TS(); }
     if (!existing) payload.createdAt = TS();
     await db.collection('timesheets').doc(`${uid}_${nextWs}`).set(payload, { merge: true });
     renderEntry();
@@ -716,11 +744,12 @@ async function doSave(submit) {
     days: ENT.days, status: ENT.status, updatedAt: TS()
   };
   if (!ENT.exists) payload.createdAt = TS();
-  if (submit) payload.submittedAt = TS();
+  if (submit) { payload.submittedAt = TS(); payload.editedAfterSubmit = false; ENT.editedAfter = false; }
+  else if (ENT.status === 'submitted' && ENT.editedAfter) { payload.editedAfterSubmit = true; payload.employeeEditedAt = TS(); }
   try {
     await db.collection('timesheets').doc(ENT.docId).set(payload, { merge: true });
     ENT.exists = true;
-    say('saveInd', 'All changes saved at ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '.', 'ok');
+    say('saveInd', 'All changes saved at ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + (ENT.status === 'submitted' ? ' and sent to the administrator.' : '.'), 'ok');
     return true;
   } catch (err) {
     ENT.dirty = true;
@@ -772,7 +801,7 @@ let ADM = null;
 async function initTsAdmin() {
   const s = await guard({ admin: true });
   if (!s) return;
-  ADM = { s, ts: await getTsSettings(), people: [], sheets: {}, cur: null };
+  ADM = { s, ts: await getTsSettings(), people: [], sheets: {}, cur: null, unsub: null, canEdit: s.p.timesheetEdit !== false };
   WK.onWeek = renderAdminWeek;
   $('reviewRows').addEventListener('change', onReviewChange);
   await renderAdminWeek();
@@ -789,35 +818,72 @@ async function renderAdminWeek() {
   fillOptionsForm();
 
   try {
-    const [es, ss] = await Promise.all([
-      db.collection('employees').get(),
-      db.collection('timesheets').where('weekStart', '==', ws).get()
-    ]);
+    const es = await db.collection('employees').get();
     ADM.people = es.docs.map(d => normEmp(d.id, d.data())).filter(x => x.hasName && x.timesheetRequired).sort(byName);
-    ADM.sheets = Object.fromEntries(ss.docs.map(d => [d.data().userId, { id: d.id, ...d.data() }]));
   } catch (err) {
     $('sheetRows').innerHTML = `<tr><td colspan="5" class="note--error">Could not load the timesheets: ${esc(err.message)}</td></tr>`;
     reportError(err, 'Timesheets');
     return;
   }
+  watchAdminWeek(ws);
+}
 
+// Live list: whenever an employee saves, submits or changes a timesheet the list and any open review update straight away
+function watchAdminWeek(ws) {
+  if (ADM.unsub) { try { ADM.unsub(); } catch (_) { /* ignore */ } ADM.unsub = null; }
+  ADM.watchWeek = ws;
+  const onData = snap => {
+    if (ws !== WK.weekStart) return;
+    ADM.sheets = Object.fromEntries(snap.docs.map(d => [d.data().userId, { id: d.id, ...d.data() }]));
+    if (ADM.cur) syncReview(); else paintAdminList();
+  };
+  try {
+    ADM.unsub = db.collection('timesheets').where('weekStart', '==', ws).onSnapshot(onData, err => {
+      $('sheetRows').innerHTML = `<tr><td colspan="5" class="note--error">Could not load the timesheets: ${esc(err.message)}</td></tr>`;
+      reportError(err, 'Timesheets');
+    });
+  } catch (err) { reportError(err, 'Timesheets'); }
+}
+
+const stampText = t => {
+  const d = t && typeof t.toDate === 'function' ? t.toDate() : null;
+  return d ? d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+};
+
+function paintAdminList() {
   const counts = { none: 0, partial: 0, filled: 0, in_review: 0, approved: 0 };
   $('sheetRows').innerHTML = ADM.people.map(p => {
     const sh = ADM.sheets[p.userId];
     const key = sheetState(sh);
     counts[key]++;
     const hours = sh ? sheetHours(normDays(sh.days, sh.weekStart)) : 0;
+    const changed = sh && sh.status === 'submitted' && sh.editedAfterSubmit;
     return `
       <tr>
         <td><b>${esc(p.displayName)}</b><br><small>${esc(p.team)}</small></td>
-        <td>${statusPill(key)}</td>
+        <td>${statusPill(key)}${changed ? ' <span class="pill changed">Changed after submitting</span>' : ''}</td>
         <td class="num">${hours ? fmtH(hours) : '–'}</td>
-        <td>${sh && sh.updatedAt ? 'Saved' : ''}</td>
+        <td>${sh && sh.updatedAt ? (stampText(changed ? sh.employeeEditedAt : sh.updatedAt) || 'Saved') : ''}</td>
         <td><button type="button" class="small" data-action="ts-open" data-uid="${esc(p.userId)}"${key === 'none' ? ' disabled' : ''}>${key === 'approved' ? 'View' : 'Open'}</button></td>
       </tr>`;
   }).join('') || '<tr><td colspan="5" class="empty">Nobody is set to fill in timesheets yet. Use "Who fills in timesheets" to choose people.</td></tr>';
 
   $('summary').innerHTML = Object.keys(counts).map(k => `<span>${statusPill(k)} ${counts[k]}</span>`).join(' ');
+}
+
+// A change arrived for the timesheet that is open in the review (made by the employee or another admin)
+function syncReview() {
+  const c = ADM.cur;
+  const doc = c && ADM.sheets[c.userId];
+  if (!doc) return;
+  const days = normDays(doc.days, doc.weekStart);
+  if (doc.status === c.status && sameData(days, c.days)) return;
+  c.days = days;
+  c.status = doc.status;
+  c.original = doc.original || null;
+  renderReview();
+  loadChangeLog(c.userId, c.weekStart).then(l => { if (ADM.cur === c) { c.log = l; renderReview(); } }).catch(() => {});
+  say('reviewMsg', 'This timesheet was just updated. The latest version is shown.', 'ok');
 }
 
 function adminJobs(days) { return Object.values(days).flatMap(d => d.jobs.filter(jobHasData)); }
@@ -833,7 +899,7 @@ async function tsOpenReview(uid) {
     if (status === 'submitted') {
       Object.values(days).forEach(d => d.jobs.forEach(j => { j.approved = false; }));
       status = 'in_review';
-      await db.collection('timesheets').doc(doc.id).update({ days, status, reviewedBy: ADM.s.user.uid, reviewedAt: TS() });
+      await db.collection('timesheets').doc(doc.id).update({ days, status, editedAfterSubmit: false, reviewedBy: ADM.s.user.uid, reviewedAt: TS() });
     }
   } catch (err) { reportError(err, 'Starting the review'); return; }
   ADM.cur = { person, id: doc.id, userId: uid, weekStart: doc.weekStart, days, status, original: doc.original || null, hol: {}, log: [] };
@@ -859,15 +925,16 @@ function assignedAdminControl(j, date, i) {
 function renderReview() {
   const c = ADM.cur;
   const draft = c.status === 'draft';
-  const editable = c.status === 'in_review';
+  const editable = c.status === 'in_review' && ADM.canEdit;
   const diff = tsDiff(c.original, c.days, c.weekStart);
   $('reviewTitle').textContent = `${c.person.displayName} – week ${weekInfo(c.weekStart, ADM.ts).weekNo}`;
   $('reviewStatus').innerHTML = statusPill(draft ? 'partial' : c.status === 'approved' ? 'approved' : c.status === 'in_review' ? 'in_review' : 'filled');
   $('reviewNote').textContent = draft
     ? 'Not submitted yet (the employee is still filling it in), so it cannot be edited or approved. You can see what has been entered so far.'
     : c.status === 'approved' ? 'Every job is approved. Press "Unlock to edit" if something needs correcting.'
+    : c.status === 'in_review' && !ADM.canEdit ? 'You can view and approve this timesheet but not edit it. Ask an administrator with edit permission to change anything (set under "Who fills in timesheets").'
     : 'You can edit any box below. Each change is saved straight away, logged, and shown in red; the employee can still see their original. Tick each job to approve it; when every job is ticked the timesheet becomes Approved.';
-  $('unlockBtn').hidden = c.status !== 'approved';
+  $('unlockBtn').hidden = c.status !== 'approved' || !ADM.canEdit;
 
   const dayRows = date => {
     const day = c.days[date];
@@ -915,7 +982,7 @@ function renderReview() {
   $('reviewRows').innerHTML = weekDates(c.weekStart).map(dayRows).join('');
   $('reviewTotal').textContent = fmtH(sheetHours(c.days)) + ' h';
   $('approveAll').disabled = !editable;
-  $('reopenBtn').disabled = draft;
+  $('reopenBtn').disabled = draft || !ADM.canEdit;
   $('reviewLogBox').innerHTML = logTable(c.log);
   $('reviewLogCard').hidden = !(c.log.length || c.original);
 }
@@ -956,7 +1023,7 @@ async function onReviewChange(ev) {
     return;
   }
   const el = ev.target.closest('[data-ef]');
-  if (!el || c.status !== 'in_review') return;
+  if (!el || c.status !== 'in_review' || !ADM.canEdit) return;
   const date = el.dataset.day, f = el.dataset.ef;
   const isDay = f === 'vanReg' || f === 'comments';
   const jIdx = isDay ? null : Number(el.dataset.j);
@@ -985,7 +1052,7 @@ async function onReviewChange(ev) {
 
 async function tsAdminAddJob(date) {
   const c = ADM.cur;
-  if (!c || c.status !== 'in_review') return;
+  if (!c || c.status !== 'in_review' || !ADM.canEdit) return;
   const before = clone(c.days);
   c.days[date].jobs.push(blankJob());
   await tsAdminSave(before, { action: 'add_job', date, job: c.days[date].jobs.length, label: 'Job row added', oldValue: '', newValue: '' });
@@ -994,7 +1061,7 @@ async function tsAdminAddJob(date) {
 
 async function tsAdminDelJob(date, index) {
   const c = ADM.cur;
-  if (!c || c.status !== 'in_review') return;
+  if (!c || c.status !== 'in_review' || !ADM.canEdit) return;
   const job = c.days[date].jobs[index];
   if (jobHasData(job) && !confirm('Remove this job row? The employee will still be able to see the original.')) return;
   const before = clone(c.days);
@@ -1025,7 +1092,7 @@ async function tsSaveReview() {
 // An approved timesheet is locked; unlocking clears the ticks so it can be edited and approved again
 async function tsUnlock() {
   const c = ADM.cur;
-  if (!c || c.status !== 'approved' || !confirm('Remove the approval so this timesheet can be edited? You will need to approve it again.')) return;
+  if (!c || c.status !== 'approved' || !ADM.canEdit || !confirm('Remove the approval so this timesheet can be edited? You will need to approve it again.')) return;
   Object.values(c.days).forEach(d => d.jobs.forEach(j => { j.approved = false; }));
   const log = { sheetId: c.id, userId: c.userId, employeeId: c.person.id, employeeName: c.person.displayName, weekStart: c.weekStart,
     adminId: ADM.s.user.uid, adminName: adminName(), atISO: new Date().toISOString(), at: TS(), action: 'unlock', label: 'Unlocked' };
@@ -1042,7 +1109,7 @@ async function tsUnlock() {
 // Sending back lets the employee edit again. What they had submitted is kept in the log before it is cleared.
 async function tsReopen() {
   const c = ADM.cur;
-  if (!c || !confirm('Send this timesheet back to the employee to edit? Approvals will be cleared.')) return;
+  if (!c || !ADM.canEdit || !confirm('Send this timesheet back to the employee to edit? Approvals will be cleared.')) return;
   const snapshot = clone(c.days);
   Object.values(c.days).forEach(d => d.jobs.forEach(j => { j.approved = false; }));
   const log = { sheetId: c.id, userId: c.userId, employeeId: c.person.id, employeeName: c.person.displayName, weekStart: c.weekStart,
@@ -1101,7 +1168,41 @@ async function initTsPeople() {
       updatePeopleCount('Saved.');
     } catch (err) { el.checked = !el.checked; say('peopleNote', 'Could not save: ' + (err.code || err.message), 'error'); reportError(err, 'Timesheet list'); }
   });
-  await renderPeople();
+  $('editorRows').addEventListener('change', async ev => {
+    const el = ev.target.closest('input[type=checkbox][data-admin]');
+    if (!el) return;
+    if (!el.checked && EDITORS.filter(a => a.can).length <= 1) {
+      el.checked = true;
+      return say('editorNote', 'At least one administrator must be able to edit timesheets.', 'error');
+    }
+    try {
+      await db.collection('profiles').doc(el.dataset.admin).update({ timesheetEdit: el.checked });
+      const a = EDITORS.find(x => x.id === el.dataset.admin);
+      if (a) a.can = el.checked;
+      say('editorNote', 'Saved.', 'ok');
+    } catch (err) { el.checked = !el.checked; say('editorNote', 'Could not save: ' + (err.code || err.message), 'error'); reportError(err, 'Editing permission'); }
+  });
+  await Promise.all([renderPeople(), renderEditors()]);
+}
+
+// Which administrators may edit timesheets during review (everyone can view and approve)
+let EDITORS = [];
+
+async function renderEditors() {
+  try {
+    const ps = await db.collection('profiles').where('role', '==', 'admin').get();
+    EDITORS = ps.docs.map(d => ({ id: d.id, name: d.data().displayName || d.id, can: d.data().timesheetEdit !== false }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  } catch (err) {
+    $('editorRows').innerHTML = `<tr><td colspan="2" class="note--error">Could not load administrators: ${esc(err.message)}</td></tr>`;
+    reportError(err, 'Administrators');
+    return;
+  }
+  $('editorRows').innerHTML = EDITORS.map(a => `
+    <tr>
+      <td data-label="Administrator"><b>${esc(a.name)}</b></td>
+      <td class="chk" data-label="Can edit timesheets"><input type="checkbox" data-admin="${esc(a.id)}"${a.can ? ' checked' : ''} aria-label="${esc(a.name)} can edit timesheets"></td>
+    </tr>`).join('') || '<tr><td colspan="2" class="empty">No administrators found.</td></tr>';
 }
 
 function updatePeopleCount(msg) {

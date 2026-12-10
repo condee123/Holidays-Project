@@ -2,6 +2,12 @@
 
 Static site for GitHub Pages + Firebase Authentication + Cloud Firestore. All data comes from `Company_Holiday_Tracker.xlsx` via the one-time setup button on the sign-in page.
 
+## Version 16: timesheet review editing and live updates
+* **Why edits were not reaching the admin:** when an employee changed a timesheet after submitting it, it silently went back to "draft", so the admin saw "Not submitted yet" and could not edit it, and the review list only loaded once. Now a change after submitting keeps the sheet **Submitted**, is saved straight away, and is flagged "Changed after submitting" on the review list.
+* **Live updates.** The review list and an open review update the moment an employee saves or an admin edits; the employee's own page also locks and shows admin changes live once a review starts. No refresh needed.
+* **Admin edit permission.** Under "Who fills in timesheets" there is a new "Who can edit timesheets" list. Ticked admins (everyone by default) can edit in review; unticked admins can still view and approve but not edit. At least one admin must stay ticked. `firestore.rules` now requires the permission to write the edit log.
+* Opening a submitted timesheet for review still locks the employee and clears the "changed" flag.
+
 ## Version 15: Midnight Grid design and View as
 * New dark "Midnight Grid" look across every page (company blue #104da2 as the accent), with a Space Grotesk / JetBrains Mono type pairing. The home page tiles now show live figures (days available, timesheet week and status, people on the planner).
 * **Test login and View as.** On the Employees page, press "Create the Test login" (the first-time setup creates it too). Sign in as `Test`, password `000000`. Every admin (including Test) gets a "View as" drop-down in the top bar. Pick an employee and the whole site shows what that employee sees: their holidays, timesheet, planner access and navigation. A banner shows who you are viewing as, and "Back to my own view" returns you. While viewing as someone it is view only: nothing is saved, so testing cannot change real data. No `firestore.rules` change is needed.
