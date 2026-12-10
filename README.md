@@ -2,18 +2,15 @@
 
 Static site for GitHub Pages + Firebase Authentication + Cloud Firestore. All data comes from `Company_Holiday_Tracker.xlsx` via the one-time setup button on the sign-in page.
 
+## Version 21: Admin Tools page, password resets without Blaze
+* **Admin Tools page** (new `admin-tools.html`, "Admin Tools" in the admin menu). It now holds the tools that used to sit on the Employees page: Password resets, Company shutdown dates, Office TV calendar login, Test login and the one-off bank holiday rules update. The Employees page is just the employee table and Add employee.
+* **Password resets need no paid plan and no Cloud Function.** On **Admin Tools > Password resets**, type a temporary password (or press "Make one up"), then press Reset password next to a request, or pick anyone in the list. Tell the person the temporary password. They sign in with it as usual (choose their name) and are asked to choose their own. How it works: the person gets a new hidden sign-in with that password, linked to their existing record, so all their holidays and timesheets stay attached. The old password stops working. The admin home page shows a notice when requests are waiting.
+* **Publish `firestore.rules` again.** Without it the new sign-in will be refused. You can't reset your own login this way (use Change password) and an admin who forgets their own password needs another admin to reset them.
+
 ## Version 20: descriptions without a job number, calendar names and unpaid days, simpler review, password requests
 * **Planner.** A description can now be added to a Site Name cell before a job number exists. It is kept for that cell and moves to the job automatically as soon as a job number is typed.
 * **Calendar.** Hover (or tap) a person's initials to see their full name. Unpaid days (entitlement used up) show in orange. "T1 off" / "T2 off" is now a brighter tag on the same line as the date.
 * **Timesheet review.** The list has no Approve button any more. **Save changes** now also sends the timesheet back to the employee (the separate "Send it back" button is gone). Admin changes stay red when the timesheet is opened again, without pressing Edit, until the employee changes that box themselves. Times are picked with an hour and a 15-minute drop-down. Every changed box has a red hover/tap tip saying who changed it, when, and what it was before; the log at the bottom is unchanged.
-* **Passwords.** "Forgotten password" on the sign-in page now sends a request to the administrators (choose your name first). The Employees page has a **Password resets** card listing requests, with a **Reset password** button, and a drop-down to reset anyone without a request. The temporary password is shown once; the person must choose a new one at sign-in. The admin home page shows a notice when requests are waiting.
-
-### Password resets: one-time setup (required for the Reset button)
-A website cannot change somebody else's password by itself; it needs a small server function. It is in the `functions` folder.
-1. Publish the new `firestore.rules` in the Firebase console (it adds the `passwordRequests` rules).
-2. Firebase console > upgrade the project to the **Blaze** (pay as you go) plan. This tiny function will cost nothing at your size, but Firebase requires the plan to deploy functions.
-3. On any computer with Node installed: `npm install -g firebase-tools`, `firebase login`, then in this folder run `firebase deploy --only functions --project metalcraft-holidays`.
-Until then, requests still arrive on the Employees page, but pressing Reset shows "The reset service is not set up yet".
 
 ## Version 19: planner corners on the Site Name cell, clearer admin changes, easier approvals
 * **Planner.** The description corner is now on the **Site Name** cell (it uses the job number in the same day's Job No box). Planner editors always see a corner on every Site Name cell: **grey** = no description yet, **blue** = has one. People with View access see the blue corner where a description exists. The Job No column is narrower (5-digit numbers) and the Site Name column gets the space.

@@ -8,7 +8,7 @@ const auth = firebase.auth();
 let db = firebase.firestore();   // swapped for a view-only copy while an admin is viewing as an employee
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '20';
+const APP_VERSION = '21';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -115,7 +115,8 @@ const ACTIONS = {
   'create-test': createTestUser,
   'pw-reset': el => pwReset(el.dataset.uid, el.dataset.req),
   'pw-reset-pick': () => pwReset($('pwWho').value, null),
-  'pw-dismiss': el => pwDismiss(el.dataset.req)
+  'pw-dismiss': el => pwDismiss(el.dataset.req),
+  'pw-random': pwRandom
 };
 
 document.addEventListener('click', e => {
@@ -337,8 +338,16 @@ async function guard(opts = {}) {
 
   const realDb = db;
   const ps = await realDb.collection('profiles').doc(user.uid).get();
-  if (!ps.exists) { await auth.signOut(); location.href = 'index.html'; return; }
-  const realProfile = ps.data();
+  if (!ps.exists || ps.data().loginRetired) { await auth.signOut(); location.href = 'index.html'; return; }
+  let realProfile = ps.data();
+  // After a password reset the person signs in with a new login whose small profile points at their real one
+  // (dataUid). Everything (data, role, permissions) then lives under that original id.
+  const dataUid = realProfile.dataUid || user.uid;
+  if (realProfile.dataUid) {
+    const rp = await realDb.collection('profiles').doc(realProfile.dataUid).get();
+    if (!rp.exists) { await auth.signOut(); location.href = 'index.html'; return; }
+    realProfile = { ...rp.data(), mustChangePassword: realProfile.mustChangePassword === true };
+  }
 
   // An admin can view the site as any employee (view only). Nothing is changed in the database.
   let viewing = null;
@@ -356,7 +365,7 @@ async function guard(opts = {}) {
   }
 
   const p = viewing ? { ...viewing.p, role: 'employee' } : realProfile;
-  const uid = viewing ? (viewing.emp.userId || viewing.emp.id) : user.uid;
+  const uid = viewing ? (viewing.emp.userId || viewing.emp.id) : dataUid;
 
   if (!viewing && p.mustChangePassword && page !== 'change') { location.href = 'change-password.html'; return; }
   if (p.role === 'display' && page !== 'calendar') { location.href = 'calendar.html'; return; }
@@ -367,7 +376,7 @@ async function guard(opts = {}) {
   let emp;
   if (viewing) emp = viewing.emp;
   else {
-    const eq = await realDb.collection('employees').where('userId', '==', user.uid).limit(1).get();
+    const eq = await realDb.collection('employees').where('userId', '==', dataUid).limit(1).get();
     emp = eq.empty ? null : normEmp(eq.docs[0].id, eq.docs[0].data());
   }
 
@@ -375,7 +384,7 @@ async function guard(opts = {}) {
   buildNav(p, emp);
   if (realProfile.role === 'admin') mountViewAs(realDb, viewing);
   if (p.role === 'admin') keepNameListFresh();
-  return { user: viewing ? { ...user, uid } : user, p, emp, viewing: !!viewing };
+  return { user: viewing || dataUid !== user.uid ? { ...user, uid } : user, p, emp, viewing: !!viewing };
 }
 
 /* ---------- view as (admin only) ---------- */
@@ -471,7 +480,7 @@ function buildNav(p, emp) {
     if (admin) links.push(['planner-people.html', 'Planner setup']);
     if (brand) { brand.textContent = admin ? 'Weekly Planner · Admin' : 'Weekly Planner'; brand.href = 'home.html'; }
   } else {
-    if (admin) links.push(['admin.html', 'Approvals'], ['employees.html', 'Employees'], ['holiday-log.html', 'Holiday log']);
+    if (admin) links.push(['admin.html', 'Approvals'], ['employees.html', 'Employees'], ['holiday-log.html', 'Holiday log'], ['admin-tools.html', 'Admin Tools']);
     if (!admin || emp) links.push(['employee.html', 'My holidays']);
     links.push(['calendar.html', 'Calendar']);
     if (brand) { brand.textContent = admin ? 'Holiday Tracker · Admin' : 'Holiday Tracker'; brand.href = 'home.html'; }
@@ -509,10 +518,14 @@ async function signIn(e) {
   const who = loginValue().trim();
   if (!who) return say('message', 'Please choose your name.', 'error');
   try {
-    const cred = await auth.signInWithEmailAndPassword(loginEmail(who), $('pw').value);
+    const sel = $('who'), opt = sel.options[sel.selectedIndex];
+    const mail = !needsEmail() && opt && opt.dataset.mail ? opt.dataset.mail : loginEmail(who);   // an alias login after a password reset
+    const cred = await auth.signInWithEmailAndPassword(mail, $('pw').value);
     const snap = await db.collection('profiles').doc(cred.user.uid).get();
     if (!snap.exists) { await auth.signOut(); return say('message', 'Account not set up yet. Contact an administrator.', 'error'); }
-    const p = snap.data();
+    let p = snap.data();
+    if (p.loginRetired) { await auth.signOut(); return say('message', 'Name or password not recognised.', 'error'); }
+    if (p.dataUid) { const rp = await db.collection('profiles').doc(p.dataUid).get(); p = { ...rp.data(), mustChangePassword: p.mustChangePassword === true }; }
     if (p.mustChangePassword) { location.href = 'change-password.html'; return; }
     location.href = landingFor(p.role);
   } catch (err) {
@@ -565,26 +578,45 @@ async function renderPwResets() {
   }
 }
 
+// Sets a temporary password chosen by the admin. A website cannot change another person's password without a
+// paid server function, so instead the person gets a NEW sign-in (a hidden alias) with the temporary password.
+// Their data stays where it is, and the old sign-in is switched off (firestore.rules refuses retired logins).
 async function pwReset(uid, reqId) {
+  const temp = $('pwTemp').value.trim();
   if (!uid) return say('pwNote', 'Choose a person first.', 'error');
-  if (!confirm('Reset this password to a new temporary one? Their current password will stop working.')) return;
-  say('pwNote', 'Resetting…');
+  if (temp.length < 6) return say('pwNote', 'Type a temporary password of at least 6 characters first.', 'error');
+  if (temp.length > 40) return say('pwNote', 'That temporary password is too long.', 'error');
+  if (uid === window._me) return say('pwNote', 'That is your own login. Use "Change password" instead.', 'error');
+  if (!confirm('Set this temporary password? Their current password will stop working.')) return;
+  say('pwNote', 'Setting the temporary password…');
+  const sec = firebase.initializeApp(firebase.app().options, 'pw-' + Date.now());
   try {
-    const res = await firebase.functions().httpsCallable('resetPassword')({ uid });
-    if (reqId) await db.collection('passwordRequests').doc(reqId).delete();
-    const name = (res.data && res.data.displayName) || 'them';
+    const ps = await db.collection('profiles').doc(uid).get();
+    if (!ps.exists || ps.data().dataUid) throw new Error('That person has no login.');
+    const name = ps.data().displayName || '';
+    const mail = nameToMail(name).replace('@', '.r' + Date.now().toString(36) + '@');
+    const cred = await sec.auth().createUserWithEmailAndPassword(mail, temp);
+    const olds = await db.collection('profiles').where('dataUid', '==', uid).get();
+    const b = db.batch();
+    b.set(db.collection('profiles').doc(cred.user.uid), { dataUid: uid, forName: name, mustChangePassword: true, createdAt: TS() });
+    b.update(db.collection('profiles').doc(uid), { loginRetired: true });
+    olds.docs.forEach(d => b.update(d.ref, { loginRetired: true }));
+    b.set(db.collection('loginDirectory').doc(uid), { displayName: name, loginMail: mail }, { merge: true });
+    if (reqId) b.delete(db.collection('passwordRequests').doc(reqId));
+    await b.commit();
     $('pwResult').hidden = false;
-    $('pwResult').innerHTML = `Temporary password for <b>${esc(name)}</b>: <code class="temp">${esc(res.data.tempPassword)}</code><br>` +
-      'Tell them this password now. It is only shown once. When they sign in they will be asked to choose their own.';
-    say('pwNote', 'Password reset.', 'ok');
+    $('pwResult').innerHTML = `Temporary password for <b>${esc(name)}</b>: <code class="temp">${esc(temp)}</code><br>` +
+      'Tell them this password now (sign in by choosing their name as usual). They will be asked to choose their own straight away.';
+    $('pwTemp').value = '';
+    say('pwNote', 'Done.', 'ok');
     renderPwResets();
   } catch (err) {
-    const missing = err.code === 'functions/not-found' || err.code === 'functions/unavailable' || /functions/.test(String(err.message)) && !firebase.functions;
-    say('pwNote', missing
-      ? 'The reset service is not set up yet. Follow "Password resets" in the README (deploy the resetPassword function), then try again.'
-      : 'Could not reset: ' + (err.message || err.code), 'error');
-  }
+    say('pwNote', err.code === 'auth/operation-not-allowed' ? 'Email/password sign-in is switched off in Firebase.' :
+      err.code === 'permission-denied' ? 'Firestore blocked it: publish the latest firestore.rules in the Firebase console.' : 'Could not set the password: ' + (err.message || err.code), 'error');
+  } finally { try { await sec.auth().signOut(); await sec.delete(); } catch (_) { /* ignore */ } }
 }
+
+function pwRandom() { $('pwTemp').value = String(Math.floor(Math.random() * 900000) + 100000); }
 
 async function pwDismiss(reqId) {
   try { await db.collection('passwordRequests').doc(reqId).delete(); renderPwResets(); }
@@ -600,7 +632,7 @@ async function loadLoginNames() {
     const people = snap.docs.map(d => d.data()).filter(x => x.displayName)
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
     sel.innerHTML = '<option value="">Select your name…</option>' +
-      people.map(x => `<option${x.emailLogin ? ' data-email="1"' : ''}>${esc(x.displayName)}</option>`).join('') + other;
+      people.map(x => `<option${x.loginMail ? ` data-mail="${esc(x.loginMail)}"` : x.emailLogin ? ' data-email="1"' : ''}>${esc(x.displayName)}</option>`).join('') + other;
     if (!people.length) {
       sel.value = '__other';
       say('message', 'The name list has not been set up yet. Type your name below; an administrator can fill the list from the Employees page.');
@@ -643,8 +675,8 @@ async function initChange() {
     if (a === DEFAULT_PW) return say('message', 'Choose something other than the default password.', 'error');
     if (a !== b) return say('message', 'Passwords do not match.', 'error');
     try {
-      await s.user.updatePassword(a);
-      await db.collection('profiles').doc(s.user.uid).update({ mustChangePassword: false });
+      await auth.currentUser.updatePassword(a);
+      await db.collection('profiles').doc(auth.currentUser.uid).update({ mustChangePassword: false });
       location.href = landingFor(s.p.role);
     } catch (err) {
       if (err.code === 'auth/requires-recent-login') { await auth.signOut(); location.href = 'index.html'; }
@@ -1132,15 +1164,27 @@ async function initEmployees() {
   window._me = s.user.uid;
   $('eteam').innerHTML = set.teams.map(t => `<option>${esc(t)}</option>`).join('');
   $('newEmp').onsubmit = addEmployee;
-  $('shutdownForm').onsubmit = saveShutdowns;
-  renderDisplayUser();
-  renderTestUser();
-  renderPwResets();
-  ['s1start', 's1end', 's2start', 's2end'].forEach(id => { $(id).onchange = previewShutdown; });
   $('emps').addEventListener('input', onCellEdit);
   $('emps').addEventListener('change', onCellEdit);
   $('emps').addEventListener('change', onAdminToggle);
   await safeRender();
+}
+
+// Admin Tools page: shutdown dates, bank holiday rules, password resets, TV login, Test login
+async function initTools() {
+  const s = await guard({ admin: true });
+  if (!s) return;
+  window._me = s.user.uid;
+  const set = await getSettings();
+  $('shutdownForm').onsubmit = saveShutdowns;
+  ['s1start', 's1end', 's2start', 's2end'].forEach(id => { $(id).onchange = previewShutdown; });
+  renderPwResets();
+  renderDisplayUser();
+  renderTestUser();
+  ROTA_CACHE = await getRotaSafe(set);
+  fillShutdownForm(set);
+  previewShutdown();
+  $('ruleCard').hidden = set.bankHolidayRule === 2;
 }
 
 function fillShutdownForm(set) {
@@ -1180,7 +1224,7 @@ async function saveShutdowns(ev) {
     _settings = null;
     say('shutdownNote', 'Shutdown dates saved. Every employee’s balance now includes them.', 'ok');
   } catch (err) { say('shutdownNote', err.message, 'error'); reportError(err, 'Saving shutdown dates'); return; }
-  await safeRender();
+  previewShutdown();
 }
 
 // The read-only "Calendar" login for the office TV (role "display": sees the calendar page only)
@@ -1316,7 +1360,7 @@ async function applyBankHolidayRules() {
     await db.doc('settings/company').set({ bankHolidayRule: 2, team1Accrual: 0, team2Accrual: 0, updatedAt: TS() }, { merge: true });
     _settings = null;
     say('ruleNote', `Done. ${people.length} employees updated.`, 'ok');
-    await safeRender();
+    $('ruleCard').hidden = true;
   } catch (err) { say('ruleNote', 'Could not update: ' + (err.code || err.message), 'error'); reportError(err, 'Bank holiday rules'); }
 }
 
@@ -1353,9 +1397,6 @@ async function renderEmployees() {
   }
   const rota = await getRotaSafe(set);
   ROTA_CACHE = rota;
-  fillShutdownForm(set);
-  previewShutdown();
-  $('ruleCard').hidden = set.bankHolidayRule === 2;
 
   EMPS = es.docs.map(d => normEmp(d.id, d.data())).sort(byName);
   const reqs = rs.docs.map(d => d.data());
@@ -1709,7 +1750,7 @@ async function drawTv() {
 
 const EXPECTED_PAGE = {
   'index.html': 'login', 'change-password.html': 'change', 'employee.html': 'employee',
-  'calendar.html': 'calendar', 'admin.html': 'admin', 'employees.html': 'employees', 'holiday-log.html': 'log'
+  'calendar.html': 'calendar', 'admin.html': 'admin', 'employees.html': 'employees', 'admin-tools.html': 'tools', 'holiday-log.html': 'log'
 };
 
 function fileMismatch() {
@@ -1736,7 +1777,7 @@ labelStackedTables();
 
 document.body.insertAdjacentHTML('beforeend', `<footer class="ver">Version ${APP_VERSION} · Created by Connor Dennison</footer>`);
 
-const INIT = { login: initLogin, change: initChange, employee: initEmployee, admin: initAdmin, employees: initEmployees, log: initLog, calendar: initCalendar };
+const INIT = { login: initLogin, change: initChange, employee: initEmployee, admin: initAdmin, employees: initEmployees, tools: initTools, log: initLog, calendar: initCalendar };
 function start() {
   if (fileMismatch()) return;
   if (INIT[page]) INIT[page]();

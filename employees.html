@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=20">
+  <link rel="stylesheet" href="assets/style.css?v=21">
 </head>
 
 <body data-page="employees">
@@ -19,130 +19,6 @@
 
   <main>
     <h1>Employees</h1>
-
-    <section class="card" id="ruleCard" hidden>
-      <h2>Apply the new bank holiday rules</h2>
-      <p class="lead">
-        Bank holidays now come off each person's allowance only when they fall on a day that person normally works,
-        and nobody earns a day in lieu for one on a rest day. This one-off update adds the bank holidays back into every
-        annual allowance (for example 20 becomes 28) and sets bank holiday accrual to 0. Everyone's remaining days stay
-        the same as before, because the bank holidays are now deducted in the new Bank holidays column instead.
-      </p>
-      <button type="button" data-action="apply-bh-rules">Apply the new rules</button>
-      <p id="ruleNote" class="note" role="status" aria-live="polite"></p>
-    </section>
-
-    <section class="card">
-      <h2>Company shutdown dates</h2>
-      <p class="lead">
-        Working days inside these dates come off every employee's allowance for the holiday year
-        (weekends, bank holidays and each team's rest days are not counted). Leave a box blank if there is no shutdown.
-      </p>
-      <form id="shutdownForm">
-        <div class="form-grid">
-          <fieldset class="range">
-            <legend id="s1label">Christmas shutdown 2026–2027</legend>
-            <div>
-              <label for="s1start">First day</label>
-              <input id="s1start" type="date">
-            </div>
-            <div>
-              <label for="s1end">Last day</label>
-              <input id="s1end" type="date">
-            </div>
-          </fieldset>
-          <fieldset class="range">
-            <legend id="s2label">Christmas shutdown 2027–2028</legend>
-            <div>
-              <label for="s2start">First day</label>
-              <input id="s2start" type="date">
-            </div>
-            <div>
-              <label for="s2end">Last day</label>
-              <input id="s2end" type="date">
-            </div>
-          </fieldset>
-        </div>
-        <button type="submit">Save shutdown dates</button>
-        <p id="shutdownInfo" class="note"></p>
-        <p id="shutdownNote" class="note" role="status" aria-live="polite"></p>
-      </form>
-    </section>
-
-    <section class="card">
-      <h2>Office TV calendar login</h2>
-      <p class="lead">
-        A read-only login called <b>Calendar</b> (password 000000) that shows only the calendar page,
-        with a drop-down for how many months to display. It sees leave initials and dates, nothing else.
-      </p>
-      <button type="button" id="displayBtn" data-action="create-display">Create the Calendar login</button>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Role</th>
-              <th scope="col">Sign-in account</th>
-            </tr>
-          </thead>
-          <tbody id="displayRows"></tbody>
-        </table>
-      </div>
-      <p id="displayInfo" class="note"></p>
-      <ol id="displayLog" class="log"></ol>
-      <p id="displayNote" class="note" role="status" aria-live="polite"></p>
-    </section>
-
-    <section class="card" id="pwCard">
-      <h2>Password resets</h2>
-      <p class="lead">
-        People who press <b>Forgotten password</b> on the sign-in page appear here. Reset their password, then tell them
-        the temporary one yourself. They sign in with it and are asked to choose a new password straight away.
-        You can also reset anyone's password below without them asking.
-      </p>
-      <div class="table-wrap">
-        <table class="stack">
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Asked</th>
-              <th scope="col">Action</th>
-            </tr>
-          </thead>
-          <tbody id="pwRows"></tbody>
-        </table>
-      </div>
-      <label for="pwWho">Reset someone's password</label>
-      <select id="pwWho"></select>
-      <button type="button" data-action="pw-reset-pick">Reset password</button>
-      <p id="pwResult" class="note pwresult" role="status" aria-live="polite" hidden></p>
-      <p id="pwNote" class="note" role="status" aria-live="polite"></p>
-    </section>
-
-    <section class="card">
-      <h2>Test login (view as any employee)</h2>
-      <p class="lead">
-        An admin login called <b>Test</b> (password 000000). Once signed in, use <b>View as</b> in the top bar to
-        see exactly what any employee sees, without signing in as them. It is view only, so nothing is saved
-        while viewing as someone else. Every admin also gets the View as drop-down.
-      </p>
-      <button type="button" id="testBtn" data-action="create-test">Create the Test login</button>
-      <div class="table-wrap">
-        <table class="stack">
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Role</th>
-              <th scope="col">Sign-in account</th>
-            </tr>
-          </thead>
-          <tbody id="testRows"></tbody>
-        </table>
-      </div>
-      <p id="testInfo" class="note"></p>
-      <ol id="testLog" class="log"></ol>
-      <p id="testNote" class="note" role="status" aria-live="polite"></p>
-    </section>
 
     <section class="card">
       <div class="card-head">
@@ -253,9 +129,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
-  <script src="assets/config.js?v=20"></script>
-  <script src="assets/app.js?v=20"></script>
+  <script src="assets/config.js?v=21"></script>
+  <script src="assets/app.js?v=21"></script>
 </body>
 
 </html>

@@ -7,29 +7,38 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
 
-    // Anyone with a profile document (employee or admin)
-    function isStaff() { return signedIn() && exists(profilePath(request.auth.uid)); }
+    // Sign-in aliases. When an admin resets a password (no Cloud Function needed) the person gets a NEW sign-in
+    // account whose profile is a small stub: { dataUid: <their original id>, ... }. me() is the id their data and
+    // permissions live under: their original id for a normal login, dataUid for an alias login.
+    // A retired login (the old account after a reset) has loginRetired: true and is refused everywhere.
+    function authProfile() { return get(profilePath(request.auth.uid)).data; }
+    function me() { return authProfile().get('loginRetired', false) ? 'retired-login' : authProfile().get('dataUid', request.auth.uid); }
+
+    // Anyone with a working profile (employee or admin)
+    function isStaff() {
+      return signedIn() && exists(profilePath(request.auth.uid)) && authProfile().get('loginRetired', false) == false;
+    }
 
     function isAdmin() {
-      return isStaff() && get(profilePath(request.auth.uid)).data.role == 'admin';
+      return isStaff() && get(profilePath(me())).data.role == 'admin';
     }
 
     // A non-admin an administrator has given the timesheet editor permission to (profile.timesheetEditor)
     function isTsEditor() {
-      return isStaff() && get(profilePath(request.auth.uid)).data.get('timesheetEditor', false) == true;
+      return isStaff() && get(profilePath(me())).data.get('timesheetEditor', false) == true;
     }
     function isTsStaff() { return isAdmin() || isTsEditor(); }
 
     // Who may edit timesheets in review: timesheet editors, and admins unless their profile says timesheetEdit: false
     function canEditTs() {
-      return isTsEditor() || (isAdmin() && get(profilePath(request.auth.uid)).data.get('timesheetEdit', true) == true);
+      return isTsEditor() || (isAdmin() && get(profilePath(me())).data.get('timesheetEdit', true) == true);
     }
 
     function employeeDoc(id) { return get(/databases/$(database)/documents/employees/$(id)).data; }
 
     // profiles/{uid}
     match /profiles/{uid} {
-      allow read: if signedIn() && (uid == request.auth.uid || isAdmin());
+      allow read: if signedIn() && (uid == request.auth.uid || isAdmin() || (isStaff() && uid == me()));
       allow create: if isAdmin()
         // First-run bootstrap: the very first admin may create their own profile,
         // but only in the same batch that creates settings/setup (which can only exist once).
@@ -40,6 +49,7 @@ service cloud.firestore {
       allow delete: if isAdmin();
       allow update: if isAdmin()
         || (uid == request.auth.uid
+            && request.resource.data.get('loginRetired', false) == false
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChangePassword'])
             && request.resource.data.mustChangePassword == false);
     }
@@ -57,18 +67,18 @@ service cloud.firestore {
 
     // employees/{id}: own record readable; admins manage all
     match /employees/{id} {
-      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin() || isTsEditor());
+      allow read: if signedIn() && (resource.data.userId == me() || isAdmin() || isTsEditor());
       allow write: if isAdmin();
     }
 
     // holidayRequests/{id}: private to owner + admins
     match /holidayRequests/{id} {
-      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow read: if signedIn() && (resource.data.userId == me() || isAdmin());
       allow create: if isStaff()
-        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.userId == me()
         && request.resource.data.status == 'pending'
         && request.resource.data.days > 0
-        && employeeDoc(request.resource.data.employeeId).userId == request.auth.uid;
+        && employeeDoc(request.resource.data.employeeId).userId == me();
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['status', 'reviewedAt', 'reviewedBy', 'adminNote']);
@@ -77,7 +87,7 @@ service cloud.firestore {
 
     // holidayLog/{id}: admin-entered leave/sickness records; employees can read their own
     match /holidayLog/{id} {
-      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow read: if signedIn() && (resource.data.userId == me() || isAdmin());
       allow write: if isAdmin();
     }
 
@@ -86,7 +96,7 @@ service cloud.firestore {
       allow read: if isStaff();
       allow create: if isStaff()
         && request.resource.data.status == 'pending'
-        && employeeDoc(request.resource.data.employeeId).userId == request.auth.uid
+        && employeeDoc(request.resource.data.employeeId).userId == me()
         && request.resource.data.initials == employeeDoc(request.resource.data.employeeId).initials
         && getAfter(/databases/$(database)/documents/holidayRequests/$(id)).data.employeeId
              == request.resource.data.employeeId;
@@ -97,18 +107,18 @@ service cloud.firestore {
     // Employees can create and edit their own while it is a draft or submitted;
     // once an admin starts the review (in_review / approved) only admins can change it.
     match /timesheets/{id} {
-      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isTsStaff());
+      allow read: if signedIn() && (resource.data.userId == me() || isTsStaff());
       allow create: if isTsStaff()
         || (isStaff()
-            && request.resource.data.userId == request.auth.uid
-            && id == request.auth.uid + '_' + request.resource.data.weekStart
+            && request.resource.data.userId == me()
+            && id == me() + '_' + request.resource.data.weekStart
             && request.resource.data.status in ['draft', 'submitted']
-            && employeeDoc(request.resource.data.employeeId).userId == request.auth.uid
+            && employeeDoc(request.resource.data.employeeId).userId == me()
             && employeeDoc(request.resource.data.employeeId).timesheetRequired == true);
       allow update: if isTsStaff()
         || (isStaff()
-            && resource.data.userId == request.auth.uid
-            && request.resource.data.userId == request.auth.uid
+            && resource.data.userId == me()
+            && request.resource.data.userId == me()
             && request.resource.data.weekStart == resource.data.weekStart
             // the copy of what the employee originally submitted can only be written by an admin
             && request.resource.data.get('original', null) == resource.data.get('original', null)
@@ -121,7 +131,7 @@ service cloud.firestore {
     // timesheetLog/{id}: every change an admin makes to a submitted timesheet. Append-only;
     // the employee it belongs to can read it, admins can read and add to it.
     match /timesheetLog/{id} {
-      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isTsStaff());
+      allow read: if signedIn() && (resource.data.userId == me() || isTsStaff());
       allow create: if canEditTs();
       allow update, delete: if false;
     }
@@ -131,12 +141,12 @@ service cloud.firestore {
     // Anyone can read the rows that belong to their own login, which is what lets the timesheet offer
     // "pick from planner" even for people who cannot open the planner itself.
     function plannerLevel() {
-      return isStaff() ? get(profilePath(request.auth.uid)).data.get('plannerAccess', 'none') : 'none';
+      return isStaff() ? get(profilePath(me())).data.get('plannerAccess', 'none') : 'none';
     }
     match /plannerRows/{id} {
       allow read: if isAdmin()
         || (isStaff() && plannerLevel() in ['view', 'edit'])
-        || (signedIn() && resource.data.userId == request.auth.uid);
+        || (signedIn() && resource.data.userId == me());
       allow create, update: if isAdmin() || (isStaff() && plannerLevel() == 'edit');
       allow delete: if isAdmin();
     }
@@ -151,12 +161,12 @@ service cloud.firestore {
     // birthdayUse/{uid_year}: one birthday day per employee per holiday year.
     // The document id makes a second use impossible: creating an existing id is blocked.
     match /birthdayUse/{id} {
-      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow read: if signedIn() && (resource.data.userId == me() || isAdmin());
       allow create: if isStaff()
-        && request.resource.data.userId == request.auth.uid
-        && id == request.auth.uid + '_' + string(request.resource.data.year)
+        && request.resource.data.userId == me()
+        && id == me() + '_' + string(request.resource.data.year)
         && getAfter(/databases/$(database)/documents/holidayRequests/$(request.resource.data.requestId)).data.userId
-             == request.auth.uid;
+             == me();
       allow update: if false;
       allow delete: if isAdmin();
     }
