@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en-GB">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tool requests</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="assets/style.css?v=25">
+</head>
+
+<body data-page="tl-mine">
+  <header class="topbar">
+    <a class="brand" href="home.html">Tool Requests</a>
+    <nav id="nav" aria-label="Main"></nav>
+  </header>
+
+  <main>
+    <h1>Tool requests</h1>
+    <p class="lead">
+      Need a tool for work? Fill in the form and an administrator will look at it. If it is ordered, you pay it back
+      in weekly amounts over the number of weeks you choose.
+    </p>
+
+    <section class="card">
+      <h2>Request a tool</h2>
+      <form id="tlForm" novalidate>
+        <div class="form-grid">
+          <div>
+            <label for="tlName">Your name</label>
+            <input id="tlName" readonly>
+          </div>
+          <div>
+            <label for="tlTool">Tool</label>
+            <input id="tlTool" maxlength="120" required autocomplete="off">
+          </div>
+          <div>
+            <label for="tlCode">Product code <span class="hint">optional</span></label>
+            <input id="tlCode" maxlength="60" autocomplete="off">
+          </div>
+          <div>
+            <label for="tlUrl">Website link</label>
+            <input id="tlUrl" type="url" inputmode="url" placeholder="https://" maxlength="500" required autocomplete="off">
+          </div>
+          <div>
+            <label for="tlCost">Cost without tax (&pound;)</label>
+            <input id="tlCost" type="number" inputmode="decimal" min="0.01" step="0.01" required>
+          </div>
+          <div>
+            <label for="tlWeeks">Weeks to pay it back over</label>
+            <select id="tlWeeks">
+              <option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option>
+              <option>6</option><option>7</option><option>8</option><option>9</option><option>10</option>
+            </select>
+          </div>
+        </div>
+        <p class="tl-weekly">You would pay back <b id="tlWeekly">–</b> each week</p>
+        <p class="note">* This field is an estimate and subject to change if incorrect value is entered in the tools value</p>
+        <button type="submit" id="tlSubmit">Send request</button>
+        <p id="tlNote" class="note" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>My tool requests</h2>
+      <p class="lead">
+        Paid tools stay in the table as your record. The price can differ from what you asked for if an
+        administrator had to change it when ordering.
+      </p>
+      <div class="table-wrap">
+        <table class="stack tl-table">
+          <thead>
+            <tr>
+              <th scope="col">Tool</th>
+              <th scope="col">Progress</th>
+              <th scope="col">Price (no tax)</th>
+              <th scope="col">Weeks</th>
+              <th scope="col">Each week</th>
+              <th scope="col">Purchased</th>
+              <th scope="col">First payment</th>
+              <th scope="col">Weeks left</th>
+              <th scope="col">Left to pay</th>
+            </tr>
+          </thead>
+          <tbody id="tlRows">
+            <tr><td colspan="9" class="empty">Loading…</td></tr>
+          </tbody>
+          <tfoot id="tlFoot"></tfoot>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="assets/config.js?v=25"></script>
+  <script src="assets/app.js?v=25"></script>
+  <script src="assets/tools.js?v=25"></script>
+</body>
+
+</html>

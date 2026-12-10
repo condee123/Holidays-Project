@@ -45,7 +45,7 @@ async function withRetry(fn, tries = 3) {
 }
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '24';
+const APP_VERSION = '25';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -431,7 +431,9 @@ async function guard(opts = {}) {
   if (p.role === 'display' && page !== 'calendar') { location.href = 'calendar.html'; return; }
   // Timesheet reviewers: admins, plus people an admin has given the timesheet editor permission to
   if (opts.tsEditor && p.role !== 'admin' && p.timesheetEditor !== true) { location.href = 'home.html'; return; }
-  if (opts.admin && p.role !== 'admin') { location.href = /^(ts|pl)-/.test(page || '') ? landingFor(p.role) : homeFor(p.role); return; }
+  // Tool request managers: admins, plus people an admin has ticked on the Tool Requests people page
+  if (opts.toolAdmin && p.role !== 'admin' && p.toolAdmin !== true) { location.href = 'home.html'; return; }
+  if (opts.admin && p.role !== 'admin') { location.href = /^(ts|pl|tl)-/.test(page || '') ? landingFor(p.role) : homeFor(p.role); return; }
 
   let emp;
   if (viewing) emp = viewing.emp;
@@ -536,6 +538,11 @@ function buildNav(p, emp) {
     if (admin) links.push(['timesheet-people.html', 'Who fills in timesheets']);
     if (emp && (admin || emp.timesheetRequired)) links.push(['timesheet.html', 'My timesheet']);
     if (brand) { brand.textContent = admin ? 'Timesheet Log · Admin' : reviewer ? 'Timesheet Log · Review' : 'Timesheet Log'; brand.href = 'home.html'; }
+  } else if (area.startsWith('tl-')) {
+    links.push(['tools.html', 'My tool requests']);
+    if (admin || p.toolAdmin === true) links.push(['tools-admin.html', 'Manage requests']);
+    if (admin) links.push(['tools-people.html', 'Who manages them']);
+    if (brand) { brand.textContent = 'Tool Requests'; brand.href = 'home.html'; }
   } else if (area.startsWith('pl-')) {
     links.push(['planner.html', 'Planner']);
     if (admin) links.push(['planner-people.html', 'Planner setup']);

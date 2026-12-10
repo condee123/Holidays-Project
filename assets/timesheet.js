@@ -160,7 +160,9 @@ async function initHome() {
       timesheetAllowed, 'You are not expected to fill in a timesheet.', 'statTs') +
     tile('03', 'PLANNER', 'planner.html', 'Weekly Planner',
       admin || plannerLevel === 'edit' ? 'Plan which jobs each person is on, week by week.' : 'See which jobs each person is on, week by week.',
-      plannerAllowed, 'You do not have access to the planner.', 'statPl');
+      plannerAllowed, 'You do not have access to the planner.', 'statPl') +
+    tile('04', 'TOOLS', 'tools.html', 'Tool Requests',
+      'Ask for a tool you need and see how much is left to pay off.', true, '', 'statTl');
 
   // The numbers on each tile load afterwards; a tile works without them if one cannot be loaded
   const stat = (id, num, label, extra) => { const el = $(id); if (el) el.innerHTML = `<b>${esc(num)}</b><span>${esc(label)}</span>${extra || ''}`; };
@@ -200,6 +202,17 @@ async function initHome() {
         stat('statPl', n, 'people on the planner');
       }
     } catch (err) { console.warn('Planner figure not loaded:', err.message); }
+    try {
+      const manager = admin || s.p.toolAdmin === true;
+      if (manager) {
+        const q = await db.collection('toolRequests').where('status', '==', 'submitted').get();
+        stat('statTl', q.size, 'waiting to be ordered');
+      } else {
+        const q = await db.collection('toolRequests').where('userId', '==', s.user.uid).get();
+        const owed = q.docs.map(d => d.data()).filter(r => r.status === 'ordered' && typeof toolState === 'function').reduce((n, r) => n + toolState(r).left, 0);
+        stat('statTl', '£' + owed.toFixed(2), 'left to pay');
+      }
+    } catch (err) { console.warn('Tool figure not loaded:', err.message); }
   })();
 }
 

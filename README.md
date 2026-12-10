@@ -2,6 +2,12 @@
 
 Static site for GitHub Pages + Firebase Authentication + Cloud Firestore. All data comes from `Company_Holiday_Tracker.xlsx` via the one-time setup button on the sign-in page.
 
+## Version 25: Tool Requests (new project)
+* **New tile on the home page: Tool Requests** (`tools.html`, `tools-admin.html`, `tools-people.html`, `assets/tools.js`).
+* **Employees** fill in Tool, Product code (optional), Website link, Cost without tax and Weeks (1 to 10). Their name is filled in automatically, and the weekly amount (cost divided by weeks) shows with an asterisk and the note about it being an estimate. The table below shows each request as Submitted, Ordered (weeks and money left, next payment date) or Paid; paid ones stay as a record. A submitted request can be withdrawn. Underneath, the total still to pay across all tools.
+* **Admins** (and anyone ticked on **Who manages them**) see every request on **Manage requests**. They can change the price and weeks, then enter the purchase date (the warranty record) and first payment date and press **Mark as ordered**, or Decline. After that the weeks and money left update by themselves each week (payments fall on the first payment date and every 7 days after; the last payment absorbs any rounding). There is also an "Owed at the moment" table per employee.
+* **Publish `firestore.rules`** (adds the `toolRequests` rules and the `toolAdmin` permission).
+
 ## Version 24: Bradford admin-only, leaver removal, trial data wipe
 * **Bradford factor** (and the sick-day line) is gone from the employee's My holidays page. Admins still see Sick and Bradford on the Employees page.
 * **Employees page:** the Department column (and the Department box in Add employee) is removed. Every row has a **Remove** button for leavers (not on your own row). It deletes the employee record, their sign-in and name-list entry, their holiday requests, holiday log, birthday record and calendar entries. Their timesheets and the timesheet change log are kept. The start date column is narrower, and all headings now sit at the bottom of the header row, next to the table.

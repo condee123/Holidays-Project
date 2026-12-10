@@ -171,6 +171,24 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // toolRequests: an employee asks for a tool and pays it back weekly.
+    // Employees create and read their own, and may withdraw one that is still 'submitted'.
+    // Admins and people with profiles.toolAdmin == true can read everything and change prices, dates and status.
+    function isToolAdmin() { return isStaff() && (isAdmin() || get(profilePath(me())).data.get('toolAdmin', false) == true); }
+    match /toolRequests/{id} {
+      allow read: if signedIn() && (resource.data.userId == me() || isToolAdmin());
+      allow create: if isStaff()
+        && request.resource.data.userId == me()
+        && request.resource.data.status == 'submitted'
+        && request.resource.data.tool is string && request.resource.data.tool.size() > 0 && request.resource.data.tool.size() <= 120
+        && request.resource.data.cost is number && request.resource.data.cost > 0 && request.resource.data.cost < 100000
+        && request.resource.data.weeks is number && request.resource.data.weeks >= 1 && request.resource.data.weeks <= 10
+        && request.resource.data.keys().hasOnly(['userId', 'employeeId', 'employeeName', 'tool', 'productCode', 'url',
+             'cost', 'weeks', 'requestedCost', 'requestedWeeks', 'status', 'createdAt', 'createdAtISO']);
+      allow update: if isToolAdmin();
+      allow delete: if isToolAdmin() || (isStaff() && resource.data.userId == me() && resource.data.status == 'submitted');
+    }
+
     // passwordRequests/{normalised name}: "I forgot my password" requests from the sign-in page.
     // Anyone may create one (and only one per name: a second attempt is an update, which is refused);
     // only admins can read, change or clear them.

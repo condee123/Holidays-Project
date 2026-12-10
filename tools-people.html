@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en-GB">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Who manages tool requests</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="assets/style.css?v=25">
+</head>
+
+<body data-page="tl-people">
+  <header class="topbar">
+    <a class="brand" href="home.html">Tool Requests</a>
+    <nav id="nav" aria-label="Main"></nav>
+  </header>
+
+  <main>
+    <h1>Who manages tool requests</h1>
+    <p class="lead">
+      Tick the people who can see every tool request, change prices, mark tools as ordered and enter payment dates.
+      Administrators can always do this.
+    </p>
+
+    <section class="card">
+      <h2>Tool request managers</h2>
+      <p id="tlpNote" class="note" role="status" aria-live="polite"></p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Team</th>
+              <th scope="col" class="chk">Can manage</th>
+              <th scope="col"><span class="sr">Note</span></th>
+            </tr>
+          </thead>
+          <tbody id="tlpRows">
+            <tr><td colspan="4" class="empty">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="assets/config.js?v=25"></script>
+  <script src="assets/app.js?v=25"></script>
+  <script src="assets/tools.js?v=25"></script>
+</body>
+
+</html>
