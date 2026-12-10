@@ -82,7 +82,7 @@ service cloud.firestore {
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['status', 'reviewedAt', 'reviewedBy', 'adminNote']);
-      allow delete: if false;
+      allow delete: if isAdmin();   // clearing trial data / removing a leaver
     }
 
     // holidayLog/{id}: admin-entered leave/sickness records; employees can read their own

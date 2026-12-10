@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=23">
+  <link rel="stylesheet" href="assets/style.css?v=24">
 </head>
 
 <body data-page="tools">
@@ -22,6 +22,19 @@
     <p class="lead">
       Password resets, company shutdown dates, the office TV calendar login, the Test login and one-off updates.
     </p>
+
+    <section class="card" id="wipeCard">
+      <h2>Clear trial holiday data</h2>
+      <p class="lead">
+        Deletes <b>all</b> holiday requests, holiday log entries (sick days, unpaid days and so on), calendar entries
+        and birthday day records. Use it once, when the trial ends and the system goes live. Employees, their
+        allowances, timesheets and the planner are not touched. <b>This cannot be undone.</b>
+      </p>
+      <label for="wipeConfirm">Type <b>DELETE</b> to unlock the button</label>
+      <input id="wipeConfirm" autocomplete="off" placeholder="DELETE">
+      <button type="button" class="red" id="wipeBtn" data-action="wipe-holidays">Delete all holiday data</button>
+      <p id="wipeNote" class="note" role="status" aria-live="polite"></p>
+    </section>
 
     <section class="card" id="ruleCard" hidden>
       <h2>Apply the new bank holiday rules</h2>
@@ -156,8 +169,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=23"></script>
-  <script src="assets/app.js?v=23"></script>
+  <script src="assets/config.js?v=24"></script>
+  <script src="assets/app.js?v=24"></script>
 </body>
 
 </html>

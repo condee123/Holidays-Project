@@ -45,7 +45,7 @@ async function withRetry(fn, tries = 3) {
 }
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '23';
+const APP_VERSION = '24';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -146,6 +146,7 @@ const ACTIONS = {
   reject: el => review(el.dataset.id, 'rejected'),
   'log-delete': el => deleteLog(el.dataset.id),
   'emp-remove': el => removeEmployee(el.dataset.id),
+  'wipe-holidays': wipeHolidays,
   'save-employees': saveEmployees,
   'sync-names': syncNamesClicked,
   'apply-bh-rules': applyBankHolidayRules,
@@ -1003,7 +1004,7 @@ async function initEmployee() {
     <div class="tile"><div class="label">Company shutdown</div><div class="value">${fmt(t.shutdown)}</div></div>
     <div class="tile"><div class="label">Awaiting approval</div><div class="value">${fmt(t.pending)}</div></div>${t.unpaid > 0 ? `
     <div class="tile warn"><div class="label">Unpaid days</div><div class="value">${fmt(t.unpaid)}</div><div class="sub">Booked after your entitlement ran out</div></div>` : ''}`;
-  $('breakdown').textContent = `Entitlement = annual allowance ${fmt(e.allowanceDays)} + carryover ${fmt(e.carryoverDays)} + long service ${fmt(e.longServiceDays)}${t.rules2 ? '' : ' + bank holiday accrual ' + fmt(t.accrual)}. Total days used = ${fmt(t.booked)} holidays booked + ${fmt(t.bank)} bank holidays + ${fmt(t.shutdown)} company shutdown. Sick days recorded: ${fmt(t.sickDays)} · Bradford Factor: ${fmt(t.bradford)}.`;
+  $('breakdown').textContent = `Entitlement = annual allowance ${fmt(e.allowanceDays)} + carryover ${fmt(e.carryoverDays)} + long service ${fmt(e.longServiceDays)}${t.rules2 ? '' : ' + bank holiday accrual ' + fmt(t.accrual)}. Total days used = ${fmt(t.booked)} holidays booked + ${fmt(t.bank)} bank holidays + ${fmt(t.shutdown)} company shutdown.`;
 
   $('rows').innerHTML = reqs.length ? reqs.map(x => `
     <tr>
@@ -1439,10 +1440,69 @@ async function safeRender() {
   }
 }
 
+// Removes a leaver: the employee record, their sign-in (profile, sign-in list name, any reset logins) and their holiday
+// records and calendar entries. Timesheets and the timesheet change log are kept as company records.
 async function removeEmployee(id) {
-  if (!confirm('Remove this employee record? This only deletes the record shown here (it has no name), not a sign-in account.')) return;
-  try { await db.collection('employees').doc(id).delete(); await safeRender(); }
-  catch (err) { reportError(err, 'Removing the record'); }
+  const x = EMPS.find(e => e.id === id);
+  const name = x && x.hasName ? x.displayName : 'this record';
+  const uid = x && x.userId;
+  if (uid && uid === window._me) return say('empNote', 'You cannot remove your own login.', 'error');
+  if (!confirm(`Remove ${name}?\n\nThis deletes their employee record, their sign-in, their holiday requests, holiday log and calendar entries. Their timesheets are kept. This cannot be undone.`)) return;
+  say('empNote', 'Removing…');
+  try {
+    const refs = [db.collection('employees').doc(id)];
+    if (uid) {
+      refs.push(db.collection('profiles').doc(uid), db.collection('loginDirectory').doc(uid));
+      const stubs = await db.collection('profiles').where('dataUid', '==', uid).get();
+      stubs.docs.forEach(d => refs.push(d.ref));
+      const more = await Promise.all([
+        db.collection('holidayRequests').where('userId', '==', uid).get(),
+        db.collection('holidayLog').where('userId', '==', uid).get(),
+        db.collection('birthdayUse').where('userId', '==', uid).get()
+      ]);
+      more.forEach(q => q.docs.forEach(d => refs.push(d.ref)));
+    }
+    const cal = await db.collection('calendarEntries').where('employeeId', '==', id).get();
+    cal.docs.forEach(d => refs.push(d.ref));
+    await commitDeletes(refs);
+    say('empNote', `${name} has been removed.`, 'ok');
+    await safeRender();
+  } catch (err) {
+    say('empNote', 'Could not remove: ' + (err.code === 'permission-denied' ? 'publish the latest firestore.rules in the Firebase console first.' : (err.code || err.message)), 'error');
+    reportError(err, 'Removing the record');
+  }
+}
+
+// Deletes documents in batches of 400 (Firestore allows 500 writes per batch)
+async function commitDeletes(refs, onProgress) {
+  for (let i = 0; i < refs.length; i += 400) {
+    const b = db.batch();
+    refs.slice(i, i + 400).forEach(r => b.delete(r));
+    await b.commit();
+    if (onProgress) onProgress(Math.min(i + 400, refs.length), refs.length);
+  }
+}
+
+// Admin Tools: clears all holiday data (used to remove trial data before going live)
+const WIPE_COLLECTIONS = [['holidayRequests', 'holiday requests'], ['holidayLog', 'holiday log entries (sick, unpaid, etc.)'], ['calendarEntries', 'calendar entries'], ['birthdayUse', 'birthday day records']];
+async function wipeHolidays() {
+  if ($('wipeConfirm').value.trim() !== 'DELETE') return say('wipeNote', 'Type DELETE in the box first.', 'error');
+  if (!confirm('Delete ALL holiday requests, holiday log entries, calendar entries and birthday records?\n\nEmployees, allowances, timesheets and the planner are not touched. This cannot be undone.')) return;
+  const btn = $('wipeBtn'); btn.disabled = true;
+  try {
+    let total = 0;
+    for (const [col, label] of WIPE_COLLECTIONS) {
+      say('wipeNote', `Deleting ${label}…`);
+      const snap = await db.collection(col).get();
+      await commitDeletes(snap.docs.map(d => d.ref), (n, all) => say('wipeNote', `Deleting ${label}: ${n} of ${all}…`));
+      total += snap.size;
+    }
+    $('wipeConfirm').value = '';
+    say('wipeNote', `Done. ${total} holiday records were deleted. Everyone's holiday balances are back to their full allowance.`, 'ok');
+  } catch (err) {
+    say('wipeNote', 'Could not finish: ' + (err.code === 'permission-denied' ? 'publish the latest firestore.rules in the Firebase console first.' : (err.code || err.message)), 'error');
+    reportError(err, 'Clearing holiday data');
+  } finally { btn.disabled = false; }
 }
 
 async function renderEmployees() {
@@ -1480,9 +1540,8 @@ async function renderEmployees() {
     const self = x.userId === window._me;
     return `
       <tr data-id="${esc(x.id)}">
-        <td class="namecell">${x.hasName ? `<b>${esc(x.displayName)}</b> <small>${esc(x.initials)}</small>` : `<b class="note--error">(no name)</b> <small>${esc(x.id)}</small><br><button type="button" class="small red" data-action="emp-remove" data-id="${esc(x.id)}">Remove record</button>`}</td>
+        <td class="namecell">${x.hasName ? `<b>${esc(x.displayName)}</b> <small>${esc(x.initials)}</small>` : `<b class="note--error">(no name)</b> <small>${esc(x.id)}</small>`}</td>
         <td><select class="cell" data-field="team" aria-label="Team">${set.teams.map(tm => `<option${tm === x.team ? ' selected' : ''}>${esc(tm)}</option>`).join('')}</select></td>
-        <td><input class="cell" data-field="department" value="${esc(x.department)}" aria-label="Department"></td>
         <td><input class="cell" type="date" data-field="startDate" value="${esc(x.startDate)}" aria-label="Start date"></td>
         ${num('allowanceDays', x.allowanceDays)}
         ${num('carryoverDays', x.carryoverDays)}
@@ -1497,6 +1556,7 @@ async function renderEmployees() {
         <td class="num ${bfClass(t.bradford)}">${fmt(t.bradford)}</td>
         <td class="chk" title="Birthday day ${birthdayUsers.has(x.userId) ? 'used' : 'not used yet'}">${birthdayUsers.has(x.userId) ? '✓' : '–'}</td>
         <td class="chk"><input type="checkbox" data-admin-uid="${esc(x.userId)}"${role === 'admin' ? ' checked' : ''}${self || !x.userId ? ' disabled' : ''} aria-label="Administrator"></td>
+        <td class="chk">${self ? '' : `<button type="button" class="small red" data-action="emp-remove" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.displayName || 'this record')}">Remove</button>`}</td>
       </tr>`;
   }).join('') || '<tr><td colspan="17" class="empty">No employees found in the employees collection.</td></tr>';
   updateSaveBar();
@@ -1534,7 +1594,7 @@ async function saveEmployees() {
   for (const row of rows) {
     const v = f => row.querySelector(`[data-field="${f}"]`).value;
     const nums = ['allowanceDays', 'carryoverDays', 'longServiceDays'];
-    const upd = { department: v('department').trim(), team: v('team'), startDate: v('startDate') || null };
+    const upd = { team: v('team'), startDate: v('startDate') || null };
     for (const f of nums) {
       const n = parseFloat(v(f));
       if (Number.isNaN(n) || n < 0) return say('empNote', 'Allowance figures must be numbers of 0 or more.', 'error');
@@ -1574,7 +1634,7 @@ async function addEmployee(ev) {
     const batch = db.batch();
     batch.set(db.collection('profiles').doc(uid), { displayName: name, role: $('erole').value, mustChangePassword: true, createdAt: TS() });
     batch.set(db.collection('employees').doc(uid), {
-      userId: uid, displayName: name, initials, department: $('edept').value.trim(), team, startDate: start,
+      userId: uid, displayName: name, initials, department: '', team, startDate: start,
       allowanceDays: num('eallow', d.allowanceDays), carryoverDays: num('ecarry', 0),
       accrualDays: d.accrualDays, longServiceDays: num('elong', d.longServiceDays),
       active: true, createdAt: TS()

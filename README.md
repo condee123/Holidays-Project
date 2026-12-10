@@ -2,6 +2,11 @@
 
 Static site for GitHub Pages + Firebase Authentication + Cloud Firestore. All data comes from `Company_Holiday_Tracker.xlsx` via the one-time setup button on the sign-in page.
 
+## Version 24: Bradford admin-only, leaver removal, trial data wipe
+* **Bradford factor** (and the sick-day line) is gone from the employee's My holidays page. Admins still see Sick and Bradford on the Employees page.
+* **Employees page:** the Department column (and the Department box in Add employee) is removed. Every row has a **Remove** button for leavers (not on your own row). It deletes the employee record, their sign-in and name-list entry, their holiday requests, holiday log, birthday record and calendar entries. Their timesheets and the timesheet change log are kept. The start date column is narrower, and all headings now sit at the bottom of the header row, next to the table.
+* **Admin Tools > Clear trial holiday data:** type DELETE, press the button, confirm. It deletes every holiday request, holiday log entry, calendar entry and birthday record. Employees, allowances, timesheets and the planner stay. **Publish `firestore.rules` first**: it now lets admins delete holiday requests.
+
 ## Version 23: reliable loading on phones
 * **Connection fix.** The site now uses Firestore's long-polling connection. Phones on mobile data (and some Wi-Fi) stall on the default streaming connection, which is the likely cause of the ~15 second waits and of the home page staying blank until a refresh.
 * **Never a blank page.** A blue "Loading, please wait…" strip shows at the top of every page while it loads. After 8 seconds it says the connection looks slow and offers **Try again**. The first reads of your profile are retried automatically, and if a page still cannot load it shows a red message with **Try again** instead of staying empty.

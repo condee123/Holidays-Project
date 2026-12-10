@@ -353,13 +353,12 @@ table.editable td.chk input[type="checkbox"] { margin: 0; }
 table.editable input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 table.editable input[type="number"]::-webkit-inner-spin-button,
 table.editable input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-table.editable input[type="date"].cell { min-width: 9.5em; }
+table.editable input[type="date"].cell { min-width: 0; width: 9.2em; font-size: .8rem; padding: 6px 4px; }
 table.editable td.namecell { white-space: nowrap; }
 
 fieldset.range { align-items: end; }
 
 /* Department box kept small so the columns at the end have room */
-table.editable td:nth-child(3) .cell { width: 6em; }
 table.editable td:nth-child(2) .cell { width: 8em; }
 
 /* ==========================================================================
@@ -763,3 +762,6 @@ code.temp { font-size: 1.3rem; letter-spacing: .12em; padding: 2px 10px; border-
 .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(147, 197, 253, .35); border-top-color: #93c5fd; animation: spin .8s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+
+/* employees table: every heading sits at the bottom of the header row, next to the table */
+table.editable thead th { vertical-align: bottom; }

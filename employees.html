@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=23">
+  <link rel="stylesheet" href="assets/style.css?v=24">
 </head>
 
 <body data-page="employees">
@@ -41,7 +41,6 @@
             <tr>
               <th scope="col">Name</th>
               <th scope="col">Team</th>
-              <th scope="col">Department</th>
               <th scope="col">Start date</th>
               <th scope="col" class="rot"><span>Allowance</span></th>
               <th scope="col" class="rot"><span>Carryover</span></th>
@@ -56,6 +55,7 @@
               <th scope="col" class="rot"><span>Bradford</span></th>
               <th scope="col" class="rot"><span>Birthday</span></th>
               <th scope="col" class="rot"><span>Admin</span></th>
+              <th scope="col" class="rot"><span>Remove</span></th>
             </tr>
           </thead>
           <tbody id="emps">
@@ -96,10 +96,6 @@
             </select>
           </div>
           <div>
-            <label for="edept">Department</label>
-            <input id="edept">
-          </div>
-          <div>
             <label for="eteam">Team</label>
             <select id="eteam"></select>
           </div>
@@ -129,8 +125,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=23"></script>
-  <script src="assets/app.js?v=23"></script>
+  <script src="assets/config.js?v=24"></script>
+  <script src="assets/app.js?v=24"></script>
 </body>
 
 </html>
