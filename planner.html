@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=18">
+  <link rel="stylesheet" href="assets/style.css?v=19">
 </head>
 
 <body data-page="pl-view">
@@ -42,6 +42,7 @@
     <section class="card">
       <div class="table-wrap">
         <table class="planner">
+          <colgroup id="plCols"></colgroup>
           <thead id="plHead"></thead>
           <tbody id="plBody">
             <tr><td colspan="15" class="empty">Loading the planner…</td></tr>
@@ -55,7 +56,7 @@
         <span><i class="swatch" style="background:#00b050"></i>Holiday (approved)</span>
         <span><i class="swatch swatch-pending"></i>Holiday request waiting for approval</span>
         <span><i class="swatch swatch-clash"></i>Job booked on an approved holiday</span>
-        <span><i class="swatch swatch-note"></i>Job has a description (click the corner)</span>
+        <span><i class="swatch swatch-note"></i>Job description: grey corner = none yet, blue corner = has one (click it)</span>
       </p>
     </section>
   </main>
@@ -72,9 +73,9 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=18"></script>
-  <script src="assets/app.js?v=18"></script>
-  <script src="assets/planner.js?v=18"></script>
+  <script src="assets/config.js?v=19"></script>
+  <script src="assets/app.js?v=19"></script>
+  <script src="assets/planner.js?v=19"></script>
 </body>
 
 </html>

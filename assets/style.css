@@ -378,9 +378,10 @@ table.planner thead th { background: #12254a; padding: 5px 4px; line-height: 1.2
 table.planner th.pl-name, table.planner td.pl-name { width: 150px; text-align: left; padding: 6px 8px; font-weight: 600; background: #0f1b36; }
 table.planner th.pl-sub { font-weight: 600; font-size: .75rem; }
 table.planner th.weekend, table.planner td.weekend { width: 4.5%; background-color: rgba(255, 255, 255, .035); }
-table.planner td.pl-job { width: 4.5%; }
-table.planner td.pl-site { width: 8%; }
-table.planner td.pl-job.weekend, table.planner td.pl-site.weekend { width: 3.5%; }
+table.planner td.pl-job { width: 62px; }
+table.planner td.pl-site { width: 8.5%; }
+table.planner td.pl-job.weekend { width: 50px; }
+table.planner td.pl-site.weekend { width: 3.5%; }
 table.planner td { height: 34px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 table.planner td input {
   width: 100%; height: 100%; min-height: 32px; margin: 0; padding: 4px 5px; border: 0; border-radius: 0;
@@ -567,9 +568,9 @@ table.planner thead th.pl-name { z-index: 3; }
   .table-wrap:has(table.planner) { margin: 0 -12px; padding: 0; -webkit-overflow-scrolling: touch; }
   table.planner { table-layout: auto; width: max-content; min-width: 0; font-size: .85rem; }
   table.planner th.pl-name, table.planner td.pl-name { width: 88px; min-width: 88px; max-width: 88px; padding: 4px 6px; font-size: .8rem; white-space: normal; line-height: 1.2; }
-  table.planner td.pl-job { width: 66px; min-width: 66px; max-width: 66px; }
-  table.planner td.pl-site { width: 128px; min-width: 128px; max-width: 128px; }
-  table.planner td.pl-job.weekend { width: 52px; min-width: 52px; max-width: 52px; }
+  table.planner td.pl-job { width: 58px; min-width: 58px; max-width: 58px; }
+  table.planner td.pl-site { width: 136px; min-width: 136px; max-width: 136px; }
+  table.planner td.pl-job.weekend { width: 50px; min-width: 50px; max-width: 50px; }
   table.planner td.pl-site.weekend { width: 78px; min-width: 78px; max-width: 78px; }
   table.planner th.pl-day { min-width: 120px; }
   table.planner td { height: 38px; }
@@ -696,17 +697,17 @@ table.planner tbody tr:not(.busy):hover td.pl-job:not([class*="v-"]), table.plan
 
 .pill.changed { background: rgba(255, 123, 123, .2); color: #ffb0b0; }
 
-/* ---------- planner job descriptions (version 18) ---------- */
-table.planner td.pl-job { position: relative; }
-table.planner td.pl-job.has-note::after,
-.pl-note::after { content: ""; position: absolute; top: 0; right: 0; border-style: solid; border-width: 0 12px 12px 0; border-color: transparent var(--accent) transparent transparent; pointer-events: none; }
-table.planner td.pl-job.has-note:not(:has(.pl-note)) { cursor: pointer; }
-.pl-note { position: absolute; top: 0; right: 0; width: 26px; height: 26px; z-index: 1; padding: 0; border: 0; background: transparent; cursor: pointer; box-shadow: none; }
-.pl-note::after { opacity: 0; border-right-color: rgba(141, 184, 255, .6); }
-table.planner td.pl-job:hover .pl-note::after, table.planner td.pl-job:focus-within .pl-note::after { opacity: 1; }
-table.planner td.pl-job.has-note .pl-note::after { display: none; }
-@media (hover: none) { .pl-note::after { opacity: 1; } }
-.swatch-note { background: linear-gradient(225deg, var(--accent) 45%, #0b1226 45%); }
+/* ---------- planner job descriptions: corner on the Site Name cell ---------- */
+table.planner td.pl-site { position: relative; }
+table.planner td.pl-site.has-note::after,
+.pl-note::after { content: ""; position: absolute; top: 0; right: 0; border-style: solid; border-width: 0 14px 14px 0; border-color: transparent rgba(255, 255, 255, .3) transparent transparent; pointer-events: none; }
+table.planner td.pl-site.has-note::after, table.planner td.pl-site.has-note .pl-note::after { border-right-color: #4cc9ff; filter: drop-shadow(0 0 1px #000); }
+table.planner td.pl-site.has-note:not(:has(.pl-note)) { cursor: pointer; }
+table.planner td.pl-site.has-note .pl-note::after { display: block; }
+table.planner td.pl-site.has-note:has(.pl-note)::after { display: none; }
+.pl-note { position: absolute; top: 0; right: 0; width: 28px; height: 28px; z-index: 1; padding: 0; border: 0; background: transparent; cursor: pointer; box-shadow: none; }
+.pl-note:hover::after { border-right-color: var(--accent); }
+.swatch-note { background: linear-gradient(225deg, #4cc9ff 45%, #0b1226 45%); }
 .plpop { position: fixed; z-index: 100; width: 300px; max-width: calc(100vw - 16px); background: #0e1730; border: 1px solid var(--accent); border-radius: 14px; padding: 12px 14px 14px; box-shadow: 0 16px 40px rgba(0, 0, 0, .55); }
 .plpop[hidden] { display: none; }
 .plpop-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
@@ -717,3 +718,15 @@ table.planner td.pl-job.has-note .pl-note::after { display: none; }
 @media (max-width: 640px) {
   .plpop { left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; max-width: none; }
 }
+
+/* ---------- admin changes, clearer (version 19) ---------- */
+.was { color: #ff7b7b; font-size: .85rem; font-weight: 600; line-height: 1.3; margin-top: 4px; }
+.was s { opacity: .8; font-weight: 400; }
+.was b { font-weight: 700; }
+td.chg, .tbox.chg { background: rgba(255, 90, 90, .1); box-shadow: inset 3px 0 0 #ff7b7b; border-radius: 6px; }
+.tbox.chg input, .tbox.chg select { color: #ff7b7b; border-color: #ff6b6b; background: rgba(255, 90, 90, .12); font-weight: 600; }
+
+table.planner col.c-name { width: 150px; }
+table.planner col.c-job { width: 64px; }
+table.planner col.c-job.weekend { width: 52px; }
+table.planner col.c-site.weekend { width: 70px; }

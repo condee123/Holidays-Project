@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=18">
+  <link rel="stylesheet" href="assets/style.css?v=19">
 </head>
 
 <body data-page="ts-admin">
@@ -34,6 +34,7 @@
 
     <!-- List of everyone who is expected to fill in a timesheet -->
     <div id="listView">
+      <p id="listMsg" class="note" role="status" aria-live="polite"></p>
       <section class="card">
         <h2>Timesheets for this week</h2>
         <p id="summary" class="summary"></p>
@@ -115,12 +116,16 @@
         <p class="week-total">Total for the week: <b id="reviewTotal">0 h</b></p>
         <div class="toolbar">
           <button type="button" id="approveAll" data-action="ts-approve-all">Approve all jobs</button>
-          <button type="button" id="takeBtn" data-action="ts-take-over" hidden>Edit and complete this timesheet</button>
+          <button type="button" id="takeBtn" data-action="ts-take-over" hidden>Edit</button>
           <button type="button" id="unlockBtn" data-action="ts-unlock" hidden>Unlock to edit</button>
-          <button type="button" id="reopenBtn" class="ghost" data-action="ts-reopen">Send back to employee</button>
+          <button type="button" id="saveBtn" data-action="ts-save-changes">Save changes</button>
           <button type="button" class="ghost" data-action="ts-back">← Back to the list</button>
         </div>
         <p id="reviewMsg" class="note" role="status" aria-live="polite"></p>
+        <p class="lead">
+          Want the employee to redo the timesheet instead?
+          <button type="button" id="reopenBtn" class="ghost small" data-action="ts-reopen">Send it back to them</button>
+        </p>
       </section>
 
       <section class="card" id="reviewLogCard" hidden>
@@ -137,9 +142,9 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=18"></script>
-  <script src="assets/app.js?v=18"></script>
-  <script src="assets/timesheet.js?v=18"></script>
+  <script src="assets/config.js?v=19"></script>
+  <script src="assets/app.js?v=19"></script>
+  <script src="assets/timesheet.js?v=19"></script>
 </body>
 
 </html>

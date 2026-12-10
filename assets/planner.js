@@ -57,17 +57,19 @@ async function plEnsureJobs(keys, force) {
 
 const plNote = key => (key && PL.jobs[key] && PL.jobs[key].description) || '';
 
-// Sets the corner marker (and the editor's note button) on one Job No cell
-function plMark(td, value) {
-  const key = plJobKey(value);
+// The corner lives on the Site Name cell. Editors always see one (grey = no description, coloured = has one);
+// everyone else sees it when the job has a description.
+function plMark(td, jobValue) {
+  const key = plJobKey(jobValue);
   const note = plNote(key);
   td.dataset.note = key;
+  td.dataset.jobv = String(jobValue || '').trim();
   td.classList.toggle('has-note', !!note);
   if (PL.canEdit) {
     let b = td.querySelector('.pl-note');
-    if (key && !b) { td.insertAdjacentHTML('beforeend', '<button type="button" class="pl-note" aria-label="Job description" tabindex="-1"></button>'); b = td.querySelector('.pl-note'); }
-    if (!key && b) b.remove();
-    if (b) b.setAttribute('aria-label', note ? `Job description for ${value.trim()}` : `Add a description for ${value.trim()}`);
+    if (!b) { td.insertAdjacentHTML('beforeend', '<button type="button" class="pl-note" tabindex="-1"></button>'); b = td.querySelector('.pl-note'); }
+    b.setAttribute('aria-label', !key ? 'Job description (type a job number first)' : note ? `Job description for ${td.dataset.jobv}` : `Add a description for ${td.dataset.jobv}`);
+    b.title = !key ? 'Type a job number first' : note ? 'Job description' : 'Add a job description';
   } else {
     td.title = note ? (note.length > 90 ? note.slice(0, 90) + '…' : note) : '';
     if (note) { td.tabIndex = 0; td.setAttribute('role', 'button'); } else { td.removeAttribute('tabindex'); td.removeAttribute('role'); }
@@ -95,9 +97,9 @@ async function initPlanner() {
   PL.set = await getSettings();
   $('modeNote').textContent = PL.canEdit ? 'You can edit this planner. Every change is saved as you type.' : 'View only.';
   $('plBody').addEventListener('click', plOnNoteClick);
-  $('plBody').addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('td.pl-job.has-note')) { ev.preventDefault(); plOpenPop(ev.target); } });
+  $('plBody').addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('td.pl-site.has-note')) { ev.preventDefault(); plOpenPop(ev.target); } });
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape') plClosePop(); });
-  document.addEventListener('mousedown', ev => { if (PL.pop && !ev.target.closest('#plPop, td.pl-job')) plClosePop(); });
+  document.addEventListener('mousedown', ev => { if (PL.pop && !ev.target.closest('#plPop, td.pl-site')) plClosePop(); });
   window.addEventListener('resize', plClosePop);
   $('plBody').addEventListener('input', plOnEdit);
   $('plBody').addEventListener('change', plOnEdit);
@@ -159,6 +161,8 @@ function plOverlay(person, date) {
 
 function plRender() {
   const dates = weekDates(PL.weekStart);
+  // Column widths: a Job No is only 5 digits, so it is narrow and the Site Name gets the room
+  $('plCols').innerHTML = '<col class="c-name">' + dates.map(d => `<col class="c-job${isWeekend(d) ? ' weekend' : ''}"><col class="c-site${isWeekend(d) ? ' weekend' : ''}">`).join('');
   $('plHead').innerHTML = `
     <tr>
       <th rowspan="2" class="pl-name">Name</th>
@@ -203,7 +207,7 @@ function plPaint(tr) {
     ['v-pending', 'clash'].forEach(c => site.classList.remove(c));
     site.removeAttribute('title');
 
-    plMark(job, typedJob);
+    plMark(site, typedJob);
     const jobClass = plValueClass(typedJob);
     if (jobClass) job.classList.add(jobClass);
     let siteClass = plValueClass(typedSite);
@@ -269,8 +273,8 @@ async function plFlush() {
 /* ---- the job description pop-up ---- */
 
 function plOnNoteClick(ev) {
-  const td = ev.target.closest('td.pl-job');
-  if (!td || !td.dataset.note) return;
+  const td = ev.target.closest('td.pl-site');
+  if (!td) return;
   if (PL.canEdit) { if (ev.target.closest('.pl-note')) plOpenPop(td); return; }
   if (td.classList.contains('has-note')) plOpenPop(td);
 }
@@ -282,14 +286,15 @@ function plStamp(t) {
 
 function plOpenPop(td) {
   const key = td.dataset.note;
-  if (!key) return;
   const job = PL.jobs[key];
-  const typed = (td.querySelector('input') ? td.querySelector('input').value : td.textContent).trim();
-  const site = plVal(td.dataset.emp, td.dataset.date, 'site').trim();
+  const typed = td.dataset.jobv || '';
+  const site = (td.querySelector('input') ? td.querySelector('input').value : td.textContent).trim();
   PL.pop = { key, td, typed };
-  $('plPopT').textContent = site ? `${typed} · ${site}` : typed;
+  $('plPopT').textContent = typed ? (site ? `${typed} · ${site}` : typed) : 'Job description';
   const meta = job && job.updatedByName ? `Last edited by ${esc(job.updatedByName)}${plStamp(job.updatedAt) ? ', ' + esc(plStamp(job.updatedAt)) : ''}` : '';
-  $('plPopBody').innerHTML = PL.canEdit
+  $('plPopBody').innerHTML = PL.canEdit && !key
+    ? '<p class="plpop-text">Type a job number in this day\'s Job No box first, then come back here to add its description.</p>'
+    : PL.canEdit
     ? `<label for="plPopText">Job description <small>(shown wherever job ${esc(typed)} appears)</small></label>
        <textarea id="plPopText" rows="5" maxlength="1000" placeholder="What is the job? Site contact, access, parts to take…">${esc(plNote(key))}</textarea>
        <div class="plpop-actions"><button type="button" data-action="pl-note-save">Save</button>${plNote(key) ? '<button type="button" class="ghost" data-action="pl-note-remove">Remove</button>' : ''}</div>

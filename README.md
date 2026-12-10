@@ -2,6 +2,12 @@
 
 Static site for GitHub Pages + Firebase Authentication + Cloud Firestore. All data comes from `Company_Holiday_Tracker.xlsx` via the one-time setup button on the sign-in page.
 
+## Version 19: planner corners on the Site Name cell, clearer admin changes, easier approvals
+* **Planner.** The description corner is now on the **Site Name** cell (it uses the job number in the same day's Job No box). Planner editors always see a corner on every Site Name cell: **grey** = no description yet, **blue** = has one. People with View access see the blue corner where a description exists. The Job No column is narrower (5-digit numbers) and the Site Name column gets the space.
+* **Admin changes on the timesheet.** Under any box an admin changed, the employee's own timesheet now shows in red "Changed by an administrator: old → new", with a note at the top counting the changes. On the review page every changed box is tinted red (From and To are flagged separately).
+* **Review buttons.** "Edit and complete this timesheet" is now **Edit**; **Save changes** replaces the old button (it saves the last box and returns to the list). Sending a timesheet back to the employee is still possible via a small "Send it back to them" button under the message line.
+* **Approve without editing.** Each unapproved timesheet with hours has an **Approve** button on the list, and the Approve ticks and "Approve all jobs" now work on unsubmitted timesheets too (the employee is then locked out of it).
+
 ## Version 18: planner job descriptions
 * A job number can now have a **description** (site contact, access, parts to take, up to 1000 characters). A job that has one shows a small blue **corner marker** on its Job No cell; click or tap it to read the description in a pop-up (on a phone it slides up from the bottom). Hovering also previews the start of it.
 * **Who can write them:** admins and anyone with Edit access to the planner. When you type a job number, a faint corner appears on hover (always visible on touch screens); click it to add or edit the description, then Save or Remove. People with View access can only read them.
