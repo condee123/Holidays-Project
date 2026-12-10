@@ -10,6 +10,9 @@ Object.assign(ACTIONS, {
   'pl-next': () => plGoWeek(addDays(PL.weekStart, 7)),
   'pl-now': () => plGoWeek(mondayOf(iso(new Date()))),
   'pl-import': plImport,
+  'pl-pop-close': plClosePop,
+  'pl-note-save': plSaveNote,
+  'pl-note-remove': () => plSaveNote(true),
   'pl-grant-view': plGrantView,
   'pl-all-on': () => plSetAllListed(true),
   'pl-all-off': () => plSetAllListed(false)
@@ -30,8 +33,46 @@ const plValueClass = v => { const t = String(v || '').trim().toLowerCase(); cons
 
 const PL = {
   weekStart: mondayOf(iso(new Date())), s: null, canEdit: false, set: null,
-  people: [], rows: {}, holidays: [], rota: {}, saves: new Map(), timer: null
+  people: [], rows: {}, holidays: [], rota: {}, saves: new Map(), timer: null,
+  jobs: {}, pop: null   // job descriptions by job key (null = looked up, none written); the open pop-up
 };
+
+/* ---------- job descriptions (one per job number, shown wherever that job appears) ----------
+   Stored in plannerJobs/{JOB_NUMBER}. Everyone with planner access can read them; admins and people with
+   Edit access write them. A job with a description gets a small blue corner on its Job No cell. */
+const plJobKey = v => {
+  const t = String(v || '').trim();
+  if (!t || t.length > 100 || plValueClass(t)) return '';
+  return t.toUpperCase().replace(/[\/\s]+/g, '_');
+};
+
+async function plEnsureJobs(keys, force) {
+  const want = [...new Set(keys.filter(Boolean))].filter(k => force || !(k in PL.jobs));
+  if (!want.length) return;
+  await Promise.all(want.map(async k => {
+    try { const r = await db.collection('plannerJobs').doc(k).get(); PL.jobs[k] = r.exists ? r.data() : null; }
+    catch (err) { PL.jobs[k] = null; console.warn('Job description not loaded:', err.message); }
+  }));
+}
+
+const plNote = key => (key && PL.jobs[key] && PL.jobs[key].description) || '';
+
+// Sets the corner marker (and the editor's note button) on one Job No cell
+function plMark(td, value) {
+  const key = plJobKey(value);
+  const note = plNote(key);
+  td.dataset.note = key;
+  td.classList.toggle('has-note', !!note);
+  if (PL.canEdit) {
+    let b = td.querySelector('.pl-note');
+    if (key && !b) { td.insertAdjacentHTML('beforeend', '<button type="button" class="pl-note" aria-label="Job description" tabindex="-1"></button>'); b = td.querySelector('.pl-note'); }
+    if (!key && b) b.remove();
+    if (b) b.setAttribute('aria-label', note ? `Job description for ${value.trim()}` : `Add a description for ${value.trim()}`);
+  } else {
+    td.title = note ? (note.length > 90 ? note.slice(0, 90) + '…' : note) : '';
+    if (note) { td.tabIndex = 0; td.setAttribute('role', 'button'); } else { td.removeAttribute('tabindex'); td.removeAttribute('role'); }
+  }
+}
 
 const plVal = (emp, date, f) => ((PL.rows[emp] && PL.rows[emp][date] && PL.rows[emp][date][f]) || '');
 const plRotaWeek = ws => {
@@ -53,6 +94,11 @@ async function initPlanner() {
   PL.canEdit = level === 'edit';
   PL.set = await getSettings();
   $('modeNote').textContent = PL.canEdit ? 'You can edit this planner. Every change is saved as you type.' : 'View only.';
+  $('plBody').addEventListener('click', plOnNoteClick);
+  $('plBody').addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('td.pl-job.has-note')) { ev.preventDefault(); plOpenPop(ev.target); } });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape') plClosePop(); });
+  document.addEventListener('mousedown', ev => { if (PL.pop && !ev.target.closest('#plPop, td.pl-job')) plClosePop(); });
+  window.addEventListener('resize', plClosePop);
   $('plBody').addEventListener('input', plOnEdit);
   $('plBody').addEventListener('change', plOnEdit);
   $('plJump').onchange = () => { if ($('plJump').value) plGoWeek(mondayOf($('plJump').value)); };
@@ -91,6 +137,7 @@ async function plLoad() {
     rows.docs.forEach(d => { const x = d.data(); PL.rows[x.employeeId] = x.days || {}; });
     PL.holidays = cal.docs.map(d => d.data()).filter(x => x.endDate >= ws);
     PL.rota = rota;
+    await plEnsureJobs(Object.values(PL.rows).flatMap(days => Object.values(days).map(c => plJobKey(c && c.job))), true);
   } catch (err) {
     $('plBody').innerHTML = `<tr><td colspan="15" class="note--error">Could not load the planner: ${esc(err.message)}</td></tr>`;
     reportError(err, 'Weekly planner');
@@ -156,6 +203,7 @@ function plPaint(tr) {
     ['v-pending', 'clash'].forEach(c => site.classList.remove(c));
     site.removeAttribute('title');
 
+    plMark(job, typedJob);
     const jobClass = plValueClass(typedJob);
     if (jobClass) job.classList.add(jobClass);
     let siteClass = plValueClass(typedSite);
@@ -181,6 +229,7 @@ function plOnEdit(ev) {
   PL.rows[emp][date] = PL.rows[emp][date] || { job: '', site: '' };
   PL.rows[emp][date][f] = el.value;
   plPaint(el.closest('tr'));
+  if (f === 'job' && ev.type === 'change') plEnsureJobs([plJobKey(el.value)]).then(() => { if (PL.rows[emp] && el.isConnected) plPaint(el.closest('tr')); });
   plQueueSave(emp, date, ev.type === 'change');
 }
 
@@ -215,6 +264,71 @@ async function plFlush() {
   const keys = [...PL.saves.keys()];
   keys.forEach(k => clearTimeout(PL.saves.get(k).timer));
   await Promise.all(keys.map(plSave));
+}
+
+/* ---- the job description pop-up ---- */
+
+function plOnNoteClick(ev) {
+  const td = ev.target.closest('td.pl-job');
+  if (!td || !td.dataset.note) return;
+  if (PL.canEdit) { if (ev.target.closest('.pl-note')) plOpenPop(td); return; }
+  if (td.classList.contains('has-note')) plOpenPop(td);
+}
+
+function plStamp(t) {
+  const d = t && typeof t.toDate === 'function' ? t.toDate() : null;
+  return d ? d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+}
+
+function plOpenPop(td) {
+  const key = td.dataset.note;
+  if (!key) return;
+  const job = PL.jobs[key];
+  const typed = (td.querySelector('input') ? td.querySelector('input').value : td.textContent).trim();
+  const site = plVal(td.dataset.emp, td.dataset.date, 'site').trim();
+  PL.pop = { key, td, typed };
+  $('plPopT').textContent = site ? `${typed} · ${site}` : typed;
+  const meta = job && job.updatedByName ? `Last edited by ${esc(job.updatedByName)}${plStamp(job.updatedAt) ? ', ' + esc(plStamp(job.updatedAt)) : ''}` : '';
+  $('plPopBody').innerHTML = PL.canEdit
+    ? `<label for="plPopText">Job description <small>(shown wherever job ${esc(typed)} appears)</small></label>
+       <textarea id="plPopText" rows="5" maxlength="1000" placeholder="What is the job? Site contact, access, parts to take…">${esc(plNote(key))}</textarea>
+       <div class="plpop-actions"><button type="button" data-action="pl-note-save">Save</button>${plNote(key) ? '<button type="button" class="ghost" data-action="pl-note-remove">Remove</button>' : ''}</div>
+       <p id="plPopMsg" class="note" role="status" aria-live="polite"></p>${meta ? `<small class="muted">${meta}</small>` : ''}`
+    : `<div class="plpop-text">${esc(plNote(key))}</div>${meta ? `<small class="muted">${meta}</small>` : ''}`;
+  const pop = $('plPop');
+  pop.hidden = false;
+  const r = td.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+  pop.style.top = (r.bottom + 6 + h > window.innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+  if ($('plPopText')) $('plPopText').focus();
+}
+
+function plClosePop() {
+  PL.pop = null;
+  const pop = $('plPop');
+  if (pop) pop.hidden = true;
+}
+
+async function plSaveNote(remove) {
+  const pop = PL.pop;
+  if (!pop || !PL.canEdit) return;
+  const text = remove === true ? '' : $('plPopText').value.trim();
+  const ref = db.collection('plannerJobs').doc(pop.key);
+  try {
+    if (text) {
+      const rec = { job: pop.typed, description: text, updatedBy: PL.s.user.uid, updatedByName: (PL.s.emp && PL.s.emp.displayName) || PL.s.p.displayName || '', updatedAt: TS() };
+      await ref.set(rec);
+      PL.jobs[pop.key] = { ...rec, updatedAt: null };
+    } else {
+      await ref.delete();
+      PL.jobs[pop.key] = null;
+    }
+    document.querySelectorAll('#plBody tr[data-emp]').forEach(plPaint);
+    plClosePop();
+    say('saveInd', text ? 'Job description saved.' : 'Job description removed.', 'ok');
+  } catch (err) {
+    say('plPopMsg', 'Could not save: ' + (err.code || err.message), 'error');
+  }
 }
 
 /* ==========================================================================

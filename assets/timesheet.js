@@ -23,6 +23,9 @@ Object.assign(ACTIONS, {
   'ts-back': tsBackToList,
   'ts-approve-all': tsApproveAll,
   'ts-unlock': tsUnlock,
+  'ts-take-over': tsTakeOver,
+  'ts-editor-add': tsAddEditor,
+  'ts-editor-remove': el => tsRemoveEditor(el.dataset.id),
   'ts-adm-add': el => tsAdminAddJob(el.dataset.day),
   'ts-adm-del': el => tsAdminDelJob(el.dataset.day, Number(el.dataset.j)),
   'ts-show-original': tsToggleOriginal,
@@ -136,7 +139,8 @@ async function initHome() {
   const s = await guard();
   if (!s) return;
   const admin = s.p.role === 'admin';
-  const timesheetAllowed = admin || !!(s.emp && s.emp.timesheetRequired);
+  const reviewer = admin || s.p.timesheetEditor === true;
+  const timesheetAllowed = reviewer || !!(s.emp && s.emp.timesheetRequired);
   const plannerLevel = admin ? 'edit' : (s.p.plannerAccess || 'none');
   const plannerAllowed = plannerLevel === 'view' || plannerLevel === 'edit';
   $('hello').textContent = 'Hello, ' + ((s.emp && s.emp.displayName) || s.p.displayName || '');
@@ -151,8 +155,8 @@ async function initHome() {
   $('projects').innerHTML =
     tile('01', 'HOLIDAYS', admin ? 'admin.html' : 'employee.html', 'Holiday Tracker',
       admin ? 'Approve holiday requests, manage employees and allowances.' : 'Request leave, check your allowance and see who is off.', true, '', 'statHol') +
-    tile('02', 'TIMESHEETS', admin ? 'timesheet-admin.html' : 'timesheet.html', 'Timesheet Log',
-      admin ? 'See who has filled in their timesheet, approve jobs and manage the drop-down lists.' : 'Fill in your jobs and hours for the week.',
+    tile('02', 'TIMESHEETS', reviewer ? 'timesheet-admin.html' : 'timesheet.html', 'Timesheet Log',
+      admin ? 'See who has filled in their timesheet, approve jobs and manage the drop-down lists.' : reviewer ? 'See who has filled in their timesheet, edit and approve jobs.' : 'Fill in your jobs and hours for the week.',
       timesheetAllowed, 'You are not expected to fill in a timesheet.', 'statTs') +
     tile('03', 'PLANNER', 'planner.html', 'Weekly Planner',
       admin || plannerLevel === 'edit' ? 'Plan which jobs each person is on, week by week.' : 'See which jobs each person is on, week by week.',
@@ -179,7 +183,7 @@ async function initHome() {
     try {
       if (timesheetAllowed) {
         const ts = await getTsSettings();
-        if (admin) {
+        if (reviewer) {
           const q = await db.collection('timesheets').where('weekStart', '==', ws).get();
           stat('statTs', q.docs.filter(d => d.data().status === 'submitted').length, 'to review this week');
         } else {
@@ -286,6 +290,7 @@ function logTable(entries) {
     else if (e.action === 'add_job') what = `<span class="chg-text">Job row added</span>`;
     else if (e.action === 'remove_job') what = `<span class="chg-text">Job row ${e.job} removed:</span> ${esc(e.oldValue)}`;
     else if (e.action === 'send_back') what = 'Sent back to the employee to edit';
+    else if (e.action === 'take_over') what = esc(e.label);
     else if (e.action === 'unlock') what = 'Approval removed so the timesheet could be edited';
     else what = esc(e.label || e.action);
     return `<tr><td data-label="When">${esc(whenText(e.atISO))}</td><td data-label="By">${esc(e.adminName)}</td><td data-label="Day">${e.date ? esc(dayName(e.date) + ' ' + shortDate(e.date)) : ''}</td><td data-label="Change">${what}</td></tr>`;
@@ -799,9 +804,11 @@ async function tsSubmit() {
 let ADM = null;
 
 async function initTsAdmin() {
-  const s = await guard({ admin: true });
+  const s = await guard({ tsEditor: true });
   if (!s) return;
-  ADM = { s, ts: await getTsSettings(), people: [], sheets: {}, cur: null, unsub: null, canEdit: s.p.timesheetEdit !== false };
+  const isAdm = s.p.role === 'admin';
+  if (!isAdm && $('optionsCard')) $('optionsCard').hidden = true;   // the drop-down lists are admin only
+  ADM = { s, ts: await getTsSettings(), people: [], sheets: {}, cur: null, unsub: null, canEdit: isAdm ? s.p.timesheetEdit !== false : true };
   WK.onWeek = renderAdminWeek;
   $('reviewRows').addEventListener('change', onReviewChange);
   await renderAdminWeek();
@@ -864,7 +871,7 @@ function paintAdminList() {
         <td>${statusPill(key)}${changed ? ' <span class="pill changed">Changed after submitting</span>' : ''}</td>
         <td class="num">${hours ? fmtH(hours) : '–'}</td>
         <td>${sh && sh.updatedAt ? (stampText(changed ? sh.employeeEditedAt : sh.updatedAt) || 'Saved') : ''}</td>
-        <td><button type="button" class="small" data-action="ts-open" data-uid="${esc(p.userId)}"${key === 'none' ? ' disabled' : ''}>${key === 'approved' ? 'View' : 'Open'}</button></td>
+        <td><button type="button" class="small" data-action="ts-open" data-uid="${esc(p.userId)}"${key === 'none' && !ADM.canEdit ? ' disabled' : ''}>${key === 'approved' ? 'View' : key === 'none' ? 'Fill in' : 'Open'}</button></td>
       </tr>`;
   }).join('') || '<tr><td colspan="5" class="empty">Nobody is set to fill in timesheets yet. Use "Who fills in timesheets" to choose people.</td></tr>';
 
@@ -890,7 +897,8 @@ function adminJobs(days) { return Object.values(days).flatMap(d => d.jobs.filter
 
 async function tsOpenReview(uid) {
   const person = ADM.people.find(p => p.userId === uid);
-  const doc = ADM.sheets[uid];
+  // Nobody has started this week yet: an admin can still open an empty sheet and fill it in
+  const doc = ADM.sheets[uid] || (ADM.canEdit ? { id: `${uid}_${WK.weekStart}`, weekStart: WK.weekStart, days: null, status: 'none' } : null);
   if (!person || !doc) return;
   const days = normDays(doc.days, doc.weekStart);
   let status = doc.status;
@@ -924,17 +932,20 @@ function assignedAdminControl(j, date, i) {
 
 function renderReview() {
   const c = ADM.cur;
-  const draft = c.status === 'draft';
+  const draft = c.status === 'draft' || c.status === 'none';   // not submitted yet
   const editable = c.status === 'in_review' && ADM.canEdit;
   const diff = tsDiff(c.original, c.days, c.weekStart);
   $('reviewTitle').textContent = `${c.person.displayName} – week ${weekInfo(c.weekStart, ADM.ts).weekNo}`;
-  $('reviewStatus').innerHTML = statusPill(draft ? 'partial' : c.status === 'approved' ? 'approved' : c.status === 'in_review' ? 'in_review' : 'filled');
+  $('reviewStatus').innerHTML = statusPill(c.status === 'none' ? 'none' : draft ? 'partial' : c.status === 'approved' ? 'approved' : c.status === 'in_review' ? 'in_review' : 'filled');
   $('reviewNote').textContent = draft
-    ? 'Not submitted yet (the employee is still filling it in), so it cannot be edited or approved. You can see what has been entered so far.'
+    ? (ADM.canEdit
+      ? 'The employee has not submitted this timesheet. Look at what is entered so far, or press "Edit and complete this timesheet" to fill it in yourself and approve it. That locks the employee out of it until you send it back.'
+      : 'Not submitted yet (the employee is still filling it in), so it cannot be edited or approved. You can see what has been entered so far.')
     : c.status === 'approved' ? 'Every job is approved. Press "Unlock to edit" if something needs correcting.'
     : c.status === 'in_review' && !ADM.canEdit ? 'You can view and approve this timesheet but not edit it. Ask an administrator with edit permission to change anything (set under "Who fills in timesheets").'
     : 'You can edit any box below. Each change is saved straight away, logged, and shown in red; the employee can still see their original. Tick each job to approve it; when every job is ticked the timesheet becomes Approved.';
   $('unlockBtn').hidden = c.status !== 'approved' || !ADM.canEdit;
+  $('takeBtn').hidden = !(draft && ADM.canEdit);
 
   const dayRows = date => {
     const day = c.days[date];
@@ -983,6 +994,7 @@ function renderReview() {
   $('reviewTotal').textContent = fmtH(sheetHours(c.days)) + ' h';
   $('approveAll').disabled = !editable;
   $('reopenBtn').disabled = draft || !ADM.canEdit;
+  $('reopenBtn').hidden = c.status === 'none';
   $('reviewLogBox').innerHTML = logTable(c.log);
   $('reviewLogCard').hidden = !(c.log.length || c.original);
 }
@@ -1089,6 +1101,32 @@ async function tsSaveReview() {
   } catch (err) { say('reviewMsg', 'Could not save: ' + (err.code || err.message), 'error'); reportError(err, 'Approving'); }
 }
 
+// The employee has not submitted: an admin takes the sheet over (employee locked out), then edits and approves it.
+// What was there before is kept as the "original", so everything the admin adds shows in red and is logged.
+async function tsTakeOver() {
+  const c = ADM.cur;
+  if (!c || !ADM.canEdit || !(c.status === 'draft' || c.status === 'none')) return;
+  if (!confirm(`Take over ${c.person.displayName}'s timesheet? They will not be able to change it until you send it back. Anything they have typed but not yet saved could be lost.`)) return;
+  const before = clone(c.days);
+  const info = weekInfo(c.weekStart, ADM.ts);
+  const wasNew = c.status === 'none';
+  const log = { sheetId: c.id, userId: c.userId, employeeId: c.person.id, employeeName: c.person.displayName, weekStart: c.weekStart,
+    adminId: ADM.s.user.uid, adminName: adminName(), atISO: new Date().toISOString(), at: TS(), action: 'take_over',
+    label: wasNew ? 'Started the timesheet for the employee' : 'Took over the unsubmitted timesheet' };
+  const upd = { userId: c.userId, employeeId: c.person.id, employeeName: c.person.displayName, weekStart: c.weekStart, weekNo: info.weekNo, taxYear: info.label,
+    days: c.days, status: 'in_review', original: before, editedAfterSubmit: false, reviewedBy: ADM.s.user.uid, reviewedAt: TS(), updatedAt: TS() };
+  if (wasNew) upd.createdAt = TS();
+  try {
+    const b = db.batch();
+    b.set(db.collection('timesheets').doc(c.id), upd, { merge: true });
+    b.set(db.collection('timesheetLog').doc(), log);
+    await b.commit();
+    c.status = 'in_review'; c.original = before; c.log.push(log);
+    renderReview();
+    say('reviewMsg', 'You can now edit this timesheet. Changes are saved straight away.', 'ok');
+  } catch (err) { say('reviewMsg', 'Could not take over: ' + (err.code || err.message), 'error'); reportError(err, 'Taking over a timesheet'); }
+}
+
 // An approved timesheet is locked; unlocking clears the ticks so it can be edited and approved again
 async function tsUnlock() {
   const c = ADM.cur;
@@ -1182,7 +1220,7 @@ async function initTsPeople() {
       say('editorNote', 'Saved.', 'ok');
     } catch (err) { el.checked = !el.checked; say('editorNote', 'Could not save: ' + (err.code || err.message), 'error'); reportError(err, 'Editing permission'); }
   });
-  await Promise.all([renderPeople(), renderEditors()]);
+  await Promise.all([renderPeople(), renderEditors(), renderGuests()]);
 }
 
 // Which administrators may edit timesheets during review (everyone can view and approve)
@@ -1204,6 +1242,39 @@ async function renderEditors() {
       <td class="chk" data-label="Can edit timesheets"><input type="checkbox" data-admin="${esc(a.id)}"${a.can ? ' checked' : ''} aria-label="${esc(a.name)} can edit timesheets"></td>
     </tr>`).join('') || '<tr><td colspan="2" class="empty">No administrators found.</td></tr>';
 }
+
+// People who are not administrators but may review and edit timesheets
+let GUESTS = [], NONADMIN = [];
+
+async function renderGuests() {
+  try {
+    const ps = await db.collection('profiles').where('role', '==', 'employee').get();
+    const all = ps.docs.map(d => ({ id: d.id, name: d.data().displayName || d.id, editor: d.data().timesheetEditor === true }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    GUESTS = all.filter(x => x.editor);
+    NONADMIN = all.filter(x => !x.editor);
+  } catch (err) {
+    $('guestRows').innerHTML = `<tr><td colspan="2" class="note--error">Could not load people: ${esc(err.message)}</td></tr>`;
+    reportError(err, 'Timesheet editors');
+    return;
+  }
+  $('guestPick').innerHTML = '<option value="">Choose a person…</option>' + NONADMIN.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+  $('guestRows').innerHTML = GUESTS.map(x => `
+    <tr>
+      <td data-label="Name"><b>${esc(x.name)}</b></td>
+      <td class="chk" data-label=""><button type="button" class="small ghost" data-action="ts-editor-remove" data-id="${esc(x.id)}">Remove</button></td>
+    </tr>`).join('') || '<tr><td colspan="2" class="empty">Nobody has been given this permission yet.</td></tr>';
+}
+
+async function setGuest(id, on) {
+  try {
+    await db.collection('profiles').doc(id).update({ timesheetEditor: on });
+    say('guestNote', on ? 'Permission given. They will see "Review timesheets" the next time they open the Timesheet Log.' : 'Permission removed.', 'ok');
+    await renderGuests();
+  } catch (err) { say('guestNote', 'Could not save: ' + (err.code || err.message), 'error'); reportError(err, 'Timesheet editors'); }
+}
+function tsAddEditor() { const id = $('guestPick').value; if (!id) return say('guestNote', 'Choose a person first.', 'error'); setGuest(id, true); }
+function tsRemoveEditor(id) { setGuest(id, false); }
 
 function updatePeopleCount(msg) {
   const n = PEOPLE.filter(p => p.timesheetRequired).length;

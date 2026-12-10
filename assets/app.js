@@ -8,7 +8,7 @@ const auth = firebase.auth();
 let db = firebase.firestore();   // swapped for a view-only copy while an admin is viewing as an employee
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '16';
+const APP_VERSION = '18';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -348,6 +348,8 @@ async function guard(opts = {}) {
 
   if (!viewing && p.mustChangePassword && page !== 'change') { location.href = 'change-password.html'; return; }
   if (p.role === 'display' && page !== 'calendar') { location.href = 'calendar.html'; return; }
+  // Timesheet reviewers: admins, plus people an admin has given the timesheet editor permission to
+  if (opts.tsEditor && p.role !== 'admin' && p.timesheetEditor !== true) { location.href = 'home.html'; return; }
   if (opts.admin && p.role !== 'admin') { location.href = /^(ts|pl)-/.test(page || '') ? landingFor(p.role) : homeFor(p.role); return; }
 
   let emp;
@@ -447,9 +449,11 @@ function buildNav(p, emp) {
   const admin = p.role === 'admin';
   const links = [['home.html', 'Home']];
   if (area.startsWith('ts-')) {
-    if (admin) links.push(['timesheet-admin.html', 'Review timesheets'], ['timesheet-people.html', 'Who fills in timesheets']);
+    const reviewer = admin || p.timesheetEditor === true;
+    if (reviewer) links.push(['timesheet-admin.html', 'Review timesheets']);
+    if (admin) links.push(['timesheet-people.html', 'Who fills in timesheets']);
     if (emp && (admin || emp.timesheetRequired)) links.push(['timesheet.html', 'My timesheet']);
-    if (brand) { brand.textContent = admin ? 'Timesheet Log · Admin' : 'Timesheet Log'; brand.href = 'home.html'; }
+    if (brand) { brand.textContent = admin ? 'Timesheet Log · Admin' : reviewer ? 'Timesheet Log · Review' : 'Timesheet Log'; brand.href = 'home.html'; }
   } else if (area.startsWith('pl-')) {
     links.push(['planner.html', 'Planner']);
     if (admin) links.push(['planner-people.html', 'Planner setup']);

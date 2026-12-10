@@ -14,9 +14,15 @@ service cloud.firestore {
       return isStaff() && get(profilePath(request.auth.uid)).data.role == 'admin';
     }
 
-    // Admins can edit timesheets in review unless their profile says timesheetEdit: false
+    // A non-admin an administrator has given the timesheet editor permission to (profile.timesheetEditor)
+    function isTsEditor() {
+      return isStaff() && get(profilePath(request.auth.uid)).data.get('timesheetEditor', false) == true;
+    }
+    function isTsStaff() { return isAdmin() || isTsEditor(); }
+
+    // Who may edit timesheets in review: timesheet editors, and admins unless their profile says timesheetEdit: false
     function canEditTs() {
-      return isAdmin() && get(profilePath(request.auth.uid)).data.get('timesheetEdit', true) == true;
+      return isTsEditor() || (isAdmin() && get(profilePath(request.auth.uid)).data.get('timesheetEdit', true) == true);
     }
 
     function employeeDoc(id) { return get(/databases/$(database)/documents/employees/$(id)).data; }
@@ -51,7 +57,7 @@ service cloud.firestore {
 
     // employees/{id}: own record readable; admins manage all
     match /employees/{id} {
-      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin() || isTsEditor());
       allow write: if isAdmin();
     }
 
@@ -91,15 +97,15 @@ service cloud.firestore {
     // Employees can create and edit their own while it is a draft or submitted;
     // once an admin starts the review (in_review / approved) only admins can change it.
     match /timesheets/{id} {
-      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
-      allow create: if isAdmin()
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isTsStaff());
+      allow create: if isTsStaff()
         || (isStaff()
             && request.resource.data.userId == request.auth.uid
             && id == request.auth.uid + '_' + request.resource.data.weekStart
             && request.resource.data.status in ['draft', 'submitted']
             && employeeDoc(request.resource.data.employeeId).userId == request.auth.uid
             && employeeDoc(request.resource.data.employeeId).timesheetRequired == true);
-      allow update: if isAdmin()
+      allow update: if isTsStaff()
         || (isStaff()
             && resource.data.userId == request.auth.uid
             && request.resource.data.userId == request.auth.uid
@@ -114,7 +120,7 @@ service cloud.firestore {
     // timesheetLog/{id}: every change an admin makes to a submitted timesheet. Append-only;
     // the employee it belongs to can read it, admins can read and add to it.
     match /timesheetLog/{id} {
-      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isTsStaff());
       allow create: if canEditTs();
       allow update, delete: if false;
     }
@@ -132,6 +138,13 @@ service cloud.firestore {
         || (signedIn() && resource.data.userId == request.auth.uid);
       allow create, update: if isAdmin() || (isStaff() && plannerLevel() == 'edit');
       allow delete: if isAdmin();
+    }
+
+    // plannerJobs/{JOB_NUMBER}: the description of a job, shown on the planner wherever that job number appears.
+    // Same access as the planner: 'view' and 'edit' can read, only 'edit' (and admins) can write.
+    match /plannerJobs/{id} {
+      allow read: if isAdmin() || (isStaff() && plannerLevel() in ['view', 'edit']);
+      allow create, update, delete: if isAdmin() || (isStaff() && plannerLevel() == 'edit');
     }
 
     // birthdayUse/{uid_year}: one birthday day per employee per holiday year.

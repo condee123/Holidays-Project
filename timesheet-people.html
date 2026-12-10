@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=16">
+  <link rel="stylesheet" href="assets/style.css?v=18">
 </head>
 
 <body data-page="ts-people">
@@ -76,14 +76,43 @@
         </table>
       </div>
     </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Give someone permission to edit timesheets</h2>
+      </div>
+      <p class="lead">
+        Choose anyone who is not an administrator and they can open "Review timesheets", fill in or edit any
+        timesheet, and approve it. Every change is logged and shown in red. They cannot see holidays, employees
+        or any other admin pages, and they cannot change the drop-down lists.
+      </p>
+      <div class="toolbar">
+        <select id="guestPick" aria-label="Choose a person to give permission to"></select>
+        <button type="button" data-action="ts-editor-add">Give permission</button>
+      </div>
+      <p id="guestNote" class="note" role="status" aria-live="polite"></p>
+      <div class="table-wrap">
+        <table class="stack">
+          <thead>
+            <tr>
+              <th scope="col">People who can edit timesheets</th>
+              <th scope="col"></th>
+            </tr>
+          </thead>
+          <tbody id="guestRows">
+            <tr><td colspan="2" class="empty">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
   </main>
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=16"></script>
-  <script src="assets/app.js?v=16"></script>
-  <script src="assets/timesheet.js?v=16"></script>
+  <script src="assets/config.js?v=18"></script>
+  <script src="assets/app.js?v=18"></script>
+  <script src="assets/timesheet.js?v=18"></script>
 </body>
 
 </html>

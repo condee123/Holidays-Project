@@ -2,6 +2,15 @@
 
 Static site for GitHub Pages + Firebase Authentication + Cloud Firestore. All data comes from `Company_Holiday_Tracker.xlsx` via the one-time setup button on the sign-in page.
 
+## Version 18: planner job descriptions
+* A job number can now have a **description** (site contact, access, parts to take, up to 1000 characters). A job that has one shows a small blue **corner marker** on its Job No cell; click or tap it to read the description in a pop-up (on a phone it slides up from the bottom). Hovering also previews the start of it.
+* **Who can write them:** admins and anyone with Edit access to the planner. When you type a job number, a faint corner appears on hover (always visible on touch screens); click it to add or edit the description, then Save or Remove. People with View access can only read them.
+* The description belongs to the **job number** (not the cell): write it once and it shows on every day and every person on that job. It is stored in a new collection `plannerJobs`, keyed by the job number in capitals. `firestore.rules` changed: publish it.
+
+## Version 17: edit any timesheet, and timesheet editors who are not admins
+* **Admins can edit unfinished timesheets.** Open a timesheet the employee has not submitted (or not started at all: the list shows "Fill in") and press "Edit and complete this timesheet". That takes it over (the employee is locked out until you send it back), keeps what was there as the original, and everything the admin adds is shown in red and logged. Submitted timesheets still become editable as soon as they are opened. Approved ones need "Unlock to edit".
+* **Timesheet editors.** At the bottom of "Who fills in timesheets": "Give someone permission to edit timesheets". Anyone you add (not an admin) gets "Review timesheets" on their Timesheet Log: they can fill in, edit and approve timesheets, but cannot see holidays, employees or the other admin pages, or change the drop-down lists. Remove them in the same box. `firestore.rules` changed: publish it.
+
 ## Version 16: timesheet review editing and live updates
 * **Why edits were not reaching the admin:** when an employee changed a timesheet after submitting it, it silently went back to "draft", so the admin saw "Not submitted yet" and could not edit it, and the review list only loaded once. Now a change after submitting keeps the sheet **Submitted**, is saved straight away, and is flagged "Changed after submitting" on the review list.
 * **Live updates.** The review list and an open review update the moment an employee saves or an admin edits; the employee's own page also locks and shows admin changes live once a review starts. No refresh needed.

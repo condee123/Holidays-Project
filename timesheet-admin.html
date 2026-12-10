@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=16">
+  <link rel="stylesheet" href="assets/style.css?v=18">
 </head>
 
 <body data-page="ts-admin">
@@ -55,7 +55,7 @@
         </div>
       </section>
 
-      <section class="card">
+      <section class="card" id="optionsCard">
         <h2>Drop-down options</h2>
         <p class="lead">
           These lists feed the "Assigned by" and "Van reg" drop-downs on every timesheet.
@@ -115,6 +115,7 @@
         <p class="week-total">Total for the week: <b id="reviewTotal">0 h</b></p>
         <div class="toolbar">
           <button type="button" id="approveAll" data-action="ts-approve-all">Approve all jobs</button>
+          <button type="button" id="takeBtn" data-action="ts-take-over" hidden>Edit and complete this timesheet</button>
           <button type="button" id="unlockBtn" data-action="ts-unlock" hidden>Unlock to edit</button>
           <button type="button" id="reopenBtn" class="ghost" data-action="ts-reopen">Send back to employee</button>
           <button type="button" class="ghost" data-action="ts-back">← Back to the list</button>
@@ -136,9 +137,9 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=16"></script>
-  <script src="assets/app.js?v=16"></script>
-  <script src="assets/timesheet.js?v=16"></script>
+  <script src="assets/config.js?v=18"></script>
+  <script src="assets/app.js?v=18"></script>
+  <script src="assets/timesheet.js?v=18"></script>
 </body>
 
 </html>

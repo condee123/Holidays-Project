@@ -695,3 +695,25 @@ table.planner tbody tr:not(.busy):hover td.pl-job:not([class*="v-"]), table.plan
 }
 
 .pill.changed { background: rgba(255, 123, 123, .2); color: #ffb0b0; }
+
+/* ---------- planner job descriptions (version 18) ---------- */
+table.planner td.pl-job { position: relative; }
+table.planner td.pl-job.has-note::after,
+.pl-note::after { content: ""; position: absolute; top: 0; right: 0; border-style: solid; border-width: 0 12px 12px 0; border-color: transparent var(--accent) transparent transparent; pointer-events: none; }
+table.planner td.pl-job.has-note:not(:has(.pl-note)) { cursor: pointer; }
+.pl-note { position: absolute; top: 0; right: 0; width: 26px; height: 26px; z-index: 1; padding: 0; border: 0; background: transparent; cursor: pointer; box-shadow: none; }
+.pl-note::after { opacity: 0; border-right-color: rgba(141, 184, 255, .6); }
+table.planner td.pl-job:hover .pl-note::after, table.planner td.pl-job:focus-within .pl-note::after { opacity: 1; }
+table.planner td.pl-job.has-note .pl-note::after { display: none; }
+@media (hover: none) { .pl-note::after { opacity: 1; } }
+.swatch-note { background: linear-gradient(225deg, var(--accent) 45%, #0b1226 45%); }
+.plpop { position: fixed; z-index: 100; width: 300px; max-width: calc(100vw - 16px); background: #0e1730; border: 1px solid var(--accent); border-radius: 14px; padding: 12px 14px 14px; box-shadow: 0 16px 40px rgba(0, 0, 0, .55); }
+.plpop[hidden] { display: none; }
+.plpop-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.plpop-text { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 8px; }
+.plpop textarea { width: 100%; min-height: 110px; resize: vertical; }
+.plpop-actions { display: flex; gap: 10px; margin-top: 8px; }
+.plpop label small { color: var(--muted); font-weight: 400; }
+@media (max-width: 640px) {
+  .plpop { left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; max-width: none; }
+}
