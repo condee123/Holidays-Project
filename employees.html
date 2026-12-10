@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=19">
+  <link rel="stylesheet" href="assets/style.css?v=20">
 </head>
 
 <body data-page="employees">
@@ -91,6 +91,32 @@
       <p id="displayInfo" class="note"></p>
       <ol id="displayLog" class="log"></ol>
       <p id="displayNote" class="note" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="pwCard">
+      <h2>Password resets</h2>
+      <p class="lead">
+        People who press <b>Forgotten password</b> on the sign-in page appear here. Reset their password, then tell them
+        the temporary one yourself. They sign in with it and are asked to choose a new password straight away.
+        You can also reset anyone's password below without them asking.
+      </p>
+      <div class="table-wrap">
+        <table class="stack">
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Asked</th>
+              <th scope="col">Action</th>
+            </tr>
+          </thead>
+          <tbody id="pwRows"></tbody>
+        </table>
+      </div>
+      <label for="pwWho">Reset someone's password</label>
+      <select id="pwWho"></select>
+      <button type="button" data-action="pw-reset-pick">Reset password</button>
+      <p id="pwResult" class="note pwresult" role="status" aria-live="polite" hidden></p>
+      <p id="pwNote" class="note" role="status" aria-live="polite"></p>
     </section>
 
     <section class="card">
@@ -227,8 +253,9 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=19"></script>
-  <script src="assets/app.js?v=19"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
+  <script src="assets/config.js?v=20"></script>
+  <script src="assets/app.js?v=20"></script>
 </body>
 
 </html>

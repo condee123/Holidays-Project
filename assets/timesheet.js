@@ -24,14 +24,12 @@ Object.assign(ACTIONS, {
   'ts-approve-all': tsApproveAll,
   'ts-unlock': tsUnlock,
   'ts-take-over': tsTakeOver,
-  'ts-quick-approve': el => tsQuickApprove(el.dataset.uid),
   'ts-save-changes': tsSaveChanges,
   'ts-editor-add': tsAddEditor,
   'ts-editor-remove': el => tsRemoveEditor(el.dataset.id),
   'ts-adm-add': el => tsAdminAddJob(el.dataset.day),
   'ts-adm-del': el => tsAdminDelJob(el.dataset.day, Number(el.dataset.j)),
   'ts-show-original': tsToggleOriginal,
-  'ts-reopen': tsReopen,
   'ts-save-options': tsSaveOptions,
   'ts-all-on': () => tsSetAll(true),
   'ts-all-off': () => tsSetAll(false)
@@ -244,7 +242,9 @@ const fieldText = v => (typeof v === 'boolean' ? (v ? 'Yes' : 'No') : (v === '' 
 const clone = x => JSON.parse(JSON.stringify(x));
 
 // Compares what the employee originally submitted with what is there now
-function tsDiff(origRaw, curRaw, ws) {
+// savedRaw: the timesheet as the admin last saved and sent it back. Once the employee changes a box again, that box
+// is their own edit and no longer counts as an administrator change.
+function tsDiff(origRaw, curRaw, ws, savedRaw) {
   const out = { changed: {}, now: {}, added: {}, removed: [] };
   if (!origRaw) return out;
   const o = normDays(origRaw, ws), c = normDays(curRaw, ws);
@@ -257,19 +257,39 @@ function tsDiff(origRaw, curRaw, ws) {
     });
     o[d].jobs.forEach((oj, i) => { if (i >= c[d].jobs.length && jobHasData(oj)) out.removed.push({ date: d, job: oj }); });
   });
+  if (savedRaw) {
+    const sv = normDays(savedRaw, ws), cu = normDays(curRaw, ws);
+    Object.keys(out.changed).forEach(k => {
+      const [d, j, f] = k.split('|');
+      const same = j === 'day' ? sv[d][f] === cu[d][f] : !!(sv[d].jobs[Number(j)]) && sv[d].jobs[Number(j)][f] === cu[d].jobs[Number(j)][f];
+      if (!same) { delete out.changed[k]; delete out.now[k]; }
+    });
+    Object.keys(out.added).forEach(k => {
+      const [d, j] = k.split('|');
+      const sj = sv[d].jobs[Number(j)];
+      if (!sj || !jobHasData(sj)) delete out.added[k];
+    });
+  }
   return out;
 }
 
 // { was } when this field was changed by an admin, otherwise null. j is a job index or 'day'.
+let CHG_LOG = [];   // the change log of the sheet being drawn, used to say who changed a box and when
+function logFor(date, j, f) {
+  const hit = CHG_LOG.filter(e => e.action === 'edit' && e.date === date && e.field === f && (j === 'day' ? !e.job : e.job === j + 1)).pop();
+  return hit ? { by: hit.adminName, at: hit.atISO } : {};
+}
 function chgOf(diff, date, j, f) {
   if (!diff) return null;
-  if (j === 'day') { const k = `${date}|day|${f}`; return k in diff.changed ? { was: fieldText(diff.changed[k]), now: fieldText(diff.now[k]) } : null; }
+  if (j === 'day') { const k = `${date}|day|${f}`; return k in diff.changed ? { was: fieldText(diff.changed[k]), now: fieldText(diff.now[k]), ...logFor(date, 'day', f) } : null; }
   if (diff.added[`${date}|${j}`]) return { was: '(row added)', added: true };
   const k = `${date}|${j}|${f}`;
-  return k in diff.changed ? { was: fieldText(diff.changed[k]), now: fieldText(diff.now[k]) } : null;
+  return k in diff.changed ? { was: fieldText(diff.changed[k]), now: fieldText(diff.now[k]), ...logFor(date, j, f) } : null;
 }
 const rc = c => (c ? ' chg' : '');
-const rt = c => (c ? ` title="Originally: ${esc(c.was)}"` : '');
+// A red pop-up tip on every box an administrator changed (hover, or tap on a phone)
+const tipText = c => (c.added ? 'A job row added by an administrator' : `Changed${c.by ? ' by ' + c.by : ' by an administrator'}${c.at ? ', ' + whenText(c.at) : ''}: was ${c.was}, now ${c.now}`);
+const rt = c => (c ? ` data-tip="${esc(tipText(c))}" tabindex="0"` : '');
 // Shown in red directly under any box an administrator changed
 const wasTag = c => (c ? (c.added ? '<small class="was">Row added by an administrator</small>' : `<small class="was">Changed by an administrator: <s>${esc(c.was)}</s> → <b>${esc(c.now)}</b></small>`) : '');
 const firstChg = (...cs) => cs.find(Boolean) || null;
@@ -362,7 +382,8 @@ async function loadEntryWeek() {
   ENT.status = data.status || 'draft';
   ENT.original = data.original || null;
   ENT.editedAfter = !!data.editedAfterSubmit;
-  ENT.diff = tsDiff(data.original, data.days, ws);
+  ENT.adminSaved = data.adminSaved || null;
+  ENT.diff = tsDiff(data.original, data.days, ws, data.adminSaved);
   const [plan, hol, log] = await Promise.all([loadPlanForWeek(ws), loadHolidays(ENT.emp.id, ws), loadChangeLog(uid, ws)]);
   ENT.plan = plan; ENT.hol = hol; ENT.log = log;
   renderEntry();
@@ -383,7 +404,8 @@ function watchEntry(uid, ws) {
       ENT.exists = true;
       ENT.original = d.original || null;
       ENT.editedAfter = !!d.editedAfterSubmit;
-      ENT.diff = tsDiff(d.original, d.days, ws);
+      ENT.adminSaved = d.adminSaved || null;
+      ENT.diff = tsDiff(d.original, d.days, ws, d.adminSaved);
       try { ENT.log = await loadChangeLog(uid, ws); } catch (_) { /* keep the old log */ }
       renderEntry();
       if (ENT.locked) say('note', 'An administrator has opened this timesheet for review, so it is now locked.', 'ok');
@@ -518,6 +540,7 @@ function renderEntry() {
   $('weekSub').textContent = `Tax year ${info.label}${ws === today ? ' · this week' : ''}`;
   $('weekNext').disabled = ws >= today;
 
+  CHG_LOG = ENT.log || [];
   $('days').innerHTML = weekDates(ws).map(d => daySection(d, ENT.days[d], locked)).join('');
   const key = ENT.status === 'submitted' ? 'filled' : ENT.status === 'in_review' ? 'in_review' : ENT.status === 'approved' ? 'approved' : (sheetHasJobs(ENT.days) ? 'partial' : 'none');
   $('sheetStatus').innerHTML = statusPill(key);
@@ -876,7 +899,7 @@ function paintAdminList() {
         <td>${statusPill(key)}${changed ? ' <span class="pill changed">Changed after submitting</span>' : ''}</td>
         <td class="num">${hours ? fmtH(hours) : '–'}</td>
         <td>${sh && sh.updatedAt ? (stampText(changed ? sh.employeeEditedAt : sh.updatedAt) || 'Saved') : ''}</td>
-        <td><button type="button" class="small" data-action="ts-open" data-uid="${esc(p.userId)}"${key === 'none' && !ADM.canEdit ? ' disabled' : ''}>${key === 'approved' ? 'View' : key === 'none' ? 'Fill in' : 'Open'}</button>${(key === 'filled' || key === 'partial') && hours ? ` <button type="button" class="small ghost" data-action="ts-quick-approve" data-uid="${esc(p.userId)}">Approve</button>` : ''}</td>
+        <td><button type="button" class="small" data-action="ts-open" data-uid="${esc(p.userId)}"${key === 'none' && !ADM.canEdit ? ' disabled' : ''}>${key === 'approved' ? 'View' : key === 'none' ? 'Fill in' : 'Open'}</button></td>
       </tr>`;
   }).join('') || '<tr><td colspan="5" class="empty">Nobody is set to fill in timesheets yet. Use "Who fills in timesheets" to choose people.</td></tr>';
 
@@ -893,6 +916,7 @@ function syncReview() {
   c.days = days;
   c.status = doc.status;
   c.original = doc.original || null;
+  c.adminSaved = doc.adminSaved || null;
   renderReview();
   loadChangeLog(c.userId, c.weekStart).then(l => { if (ADM.cur === c) { c.log = l; renderReview(); } }).catch(() => {});
   say('reviewMsg', 'This timesheet was just updated. The latest version is shown.', 'ok');
@@ -915,7 +939,7 @@ async function tsOpenReview(uid) {
       await db.collection('timesheets').doc(doc.id).update({ days, status, editedAfterSubmit: false, reviewedBy: ADM.s.user.uid, reviewedAt: TS() });
     }
   } catch (err) { reportError(err, 'Starting the review'); return; }
-  ADM.cur = { person, id: doc.id, userId: uid, weekStart: doc.weekStart, days, status, original: doc.original || null, hol: {}, log: [] };
+  ADM.cur = { person, id: doc.id, userId: uid, weekStart: doc.weekStart, days, status, original: doc.original || null, adminSaved: doc.adminSaved || null, hol: {}, log: [] };
   $('listView').hidden = true;
   $('reviewView').hidden = false;
   renderReview();
@@ -939,7 +963,8 @@ function renderReview() {
   const c = ADM.cur;
   const draft = c.status === 'draft' || c.status === 'none';   // not submitted yet
   const editable = c.status === 'in_review' && ADM.canEdit;
-  const diff = tsDiff(c.original, c.days, c.weekStart);
+  CHG_LOG = c.log;
+  const diff = tsDiff(c.original, c.days, c.weekStart, c.adminSaved);
   $('reviewTitle').textContent = `${c.person.displayName} – week ${weekInfo(c.weekStart, ADM.ts).weekNo}`;
   $('reviewStatus').innerHTML = statusPill(c.status === 'none' ? 'none' : draft ? 'partial' : c.status === 'approved' ? 'approved' : c.status === 'in_review' ? 'in_review' : 'filled');
   $('reviewNote').textContent = draft
@@ -973,7 +998,14 @@ function renderReview() {
         <td rowspan="${n}" class="${rc(cc).trim()}"${rt(cc)}>${editable ? `<textarea class="cell" rows="2" data-ef="comments" data-day="${date}" aria-label="Extra comments">${esc(day.comments)}</textarea>` : esc(day.comments)}${wasTag(cc)}</td>` : '';
       const tools = editable ? `<div class="rowtools">${last ? `<button type="button" class="small ghost" data-action="ts-adm-add" data-day="${date}" aria-label="Add a job row on ${dayName(date)}">+</button>` : ''}${(i > 0 || n > 1) ? `<button type="button" class="small ghost del" data-action="ts-adm-del" data-day="${date}" data-j="${i}" aria-label="Remove this job row">×</button>` : ''}</div>` : '';
       const cell = (f, inner, cls) => `<td class="${(cls || '') + rc(k(f))}"${rt(k(f))}>${inner}${wasTag(k(f))}</td>`;
-      const timeIn = f => `<input class="cell tin" type="time" step="900" data-ef="${f}" ${at} value="${esc(j[f])}" aria-label="${FIELD_LABELS[f]}">`;
+      const timeIn = f => {
+        const [h, m] = j[f] ? j[f].split(':') : ['', ''];
+        const hours = ['', ...Array.from({ length: 24 }, (_, n) => String(n).padStart(2, '0'))];
+        const mins = ['', '00', '15', '30', '45'];
+        if (m && !mins.includes(m)) mins.push(m);
+        const opt = (v, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${v === '' ? '--' : v}</option>`;
+        return `<span class="t"><select class="cell th" data-ef="${f}" data-part="h" ${at} aria-label="${FIELD_LABELS[f]} hour">${hours.map(v => opt(v, h)).join('')}</select><span>:</span><select class="cell tm" data-ef="${f}" data-part="m" ${at} aria-label="${FIELD_LABELS[f]} minutes">${mins.map(v => opt(v, m)).join('')}</select></span>`;
+      };
       return `
         <tr class="${i === 0 ? 'first' : ''}${diff.added[`${date}|${i}`] ? ' chg-row' : ''}">
           ${dateCell}
@@ -983,7 +1015,7 @@ function renderReview() {
           ${cell('customer', editable ? (j.workshop ? '–' : `<input class="cell" data-ef="customer" ${at} value="${esc(j.customer)}" aria-label="Customer">`) : esc(j.customer))}
           <td class="timecell">${editable
             ? `<div class="tbox${rc(k('from'))}"${rt(k('from'))}><span class="tlabel">From</span>${timeIn('from')}${wasTag(k('from'))}</div><div class="tbox${rc(k('to'))}"${rt(k('to'))}><span class="tlabel">To</span>${timeIn('to')}${wasTag(k('to'))}</div>`
-            : `<span class="${rc(k('from')).trim()}">${esc(j.from)}</span>${j.from || j.to ? ' – ' : ''}<span class="${rc(k('to')).trim()}">${esc(j.to)}</span>${wasTag(k('from'))}${wasTag(k('to'))}`}</td>
+            : `<span class="${rc(k('from')).trim()}"${rt(k('from'))}>${esc(j.from)}</span>${j.from || j.to ? ' – ' : ''}<span class="${rc(k('to')).trim()}"${rt(k('to'))}>${esc(j.to)}</span>${wasTag(k('from'))}${wasTag(k('to'))}`}</td>
           <td class="num"><b>${has ? fmtH(jobHours(j)) : ''}</b></td>
           <td class="${rc(ca).trim()}"${rt(ca)}>${editable ? assignedAdminControl(j, date, i) : esc(assignerName(j))}${wasTag(ca)}</td>
           <td class="chk${rc(k('callOut'))}"${rt(k('callOut'))}>${editable ? `<input type="checkbox" data-ef="callOut" ${at}${j.callOut ? ' checked' : ''} aria-label="Call out">` : (j.callOut ? '✓' : '')}${wasTag(k('callOut'))}</td>
@@ -998,8 +1030,6 @@ function renderReview() {
   $('reviewRows').innerHTML = weekDates(c.weekStart).map(dayRows).join('');
   $('reviewTotal').textContent = fmtH(sheetHours(c.days)) + ' h';
   $('approveAll').disabled = !((c.status === 'in_review' || c.status === 'draft') && adminJobs(c.days).length);
-  $('reopenBtn').disabled = draft || !ADM.canEdit;
-  $('reopenBtn').hidden = c.status === 'none';
   $('saveBtn').disabled = !editable;
   $('reviewLogBox').innerHTML = logTable(c.log);
   $('reviewLogCard').hidden = !(c.log.length || c.original);
@@ -1008,7 +1038,8 @@ function renderReview() {
 async function tsAdminSave(before, entry) {
   const c = ADM.cur;
   const hadOriginal = !!c.original;
-  const upd = { days: c.days, reviewedBy: ADM.s.user.uid, reviewedAt: TS(), lastEditedAt: TS() };
+  const upd = { days: c.days, adminSaved: null, reviewedBy: ADM.s.user.uid, reviewedAt: TS(), lastEditedAt: TS() };
+  c.adminSaved = null;
   if (!hadOriginal) { c.original = before; upd.original = before; }   // keep what the employee submitted
   const log = {
     sheetId: c.id, userId: c.userId, employeeId: c.person.id, employeeName: c.person.displayName, weekStart: c.weekStart,
@@ -1048,6 +1079,11 @@ async function onReviewChange(ev) {
   const target = isDay ? c.days[date] : c.days[date].jobs[jIdx];
   const oldV = target[f];
   let newV = el.type === 'checkbox' ? el.checked : el.value;
+  if (el.dataset.part) {   // hour + minute drop-downs: 15-minute steps only
+    const box = el.closest('.tbox');
+    const h = box.querySelector('[data-part="h"]').value, m = box.querySelector('[data-part="m"]').value;
+    newV = h === '' ? '' : `${h}:${m || '00'}`;
+  }
   if (typeof newV === 'string') newV = newV.trim();
   if (newV === oldV) return;
   if (f === 'from' || f === 'to') {
@@ -1107,33 +1143,6 @@ async function tsSaveReview() {
   } catch (err) { say('reviewMsg', 'Could not save: ' + (err.code || err.message), 'error'); reportError(err, 'Approving'); }
 }
 
-// Approve a whole timesheet from the list without opening or editing it
-async function tsQuickApprove(uid) {
-  const person = ADM.people.find(p => p.userId === uid), sh = ADM.sheets[uid];
-  if (!person || !sh || !(sh.status === 'submitted' || sh.status === 'draft')) return;
-  const days = normDays(sh.days, sh.weekStart);
-  const jobs = adminJobs(days);
-  if (!jobs.length) return;
-  const note = sh.status === 'draft' ? ' It has not been submitted yet, so they will not be able to change it.' : '';
-  if (!confirm(`Approve ${person.displayName}'s timesheet (${fmtH(sheetHours(days))} h, ${jobs.length} job${jobs.length === 1 ? '' : 's'}) without opening it?${note}`)) return;
-  jobs.forEach(j => { j.approved = true; });
-  try {
-    await db.collection('timesheets').doc(sh.id).update({ days, status: 'approved', editedAfterSubmit: false, reviewedBy: ADM.s.user.uid, reviewedAt: TS() });
-    say('listMsg', `${person.displayName}'s timesheet is approved.`, 'ok');
-  } catch (err) { say('listMsg', 'Could not approve: ' + (err.code || err.message), 'error'); reportError(err, 'Approving'); }
-}
-
-// Every edit is already saved as it is made; this makes sure the last box is saved, then returns to the list
-async function tsSaveChanges() {
-  const c = ADM.cur;
-  if (!c) return;
-  const name = c.person.displayName;
-  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // fires the change for a box still being typed in
-  await sleep(500);
-  await renderAdminWeek();
-  say('listMsg', `Changes saved for ${name}. They are logged, and the employee sees them in red on their timesheet.`, 'ok');
-}
-
 // The employee has not submitted: an admin takes the sheet over (employee locked out), then edits and approves it.
 // What was there before is kept as the "original", so everything the admin adds shows in red and is logged.
 async function tsTakeOver() {
@@ -1147,7 +1156,7 @@ async function tsTakeOver() {
     adminId: ADM.s.user.uid, adminName: adminName(), atISO: new Date().toISOString(), at: TS(), action: 'take_over',
     label: wasNew ? 'Started the timesheet for the employee' : 'Took over the unsubmitted timesheet' };
   const upd = { userId: c.userId, employeeId: c.person.id, employeeName: c.person.displayName, weekStart: c.weekStart, weekNo: info.weekNo, taxYear: info.label,
-    days: c.days, status: 'in_review', original: before, editedAfterSubmit: false, reviewedBy: ADM.s.user.uid, reviewedAt: TS(), updatedAt: TS() };
+    days: c.days, status: 'in_review', original: before, adminSaved: null, editedAfterSubmit: false, reviewedBy: ADM.s.user.uid, reviewedAt: TS(), updatedAt: TS() };
   if (wasNew) upd.createdAt = TS();
   try {
     const b = db.batch();
@@ -1177,21 +1186,26 @@ async function tsUnlock() {
   } catch (err) { say('reviewMsg', 'Could not unlock: ' + (err.code || err.message), 'error'); }
 }
 
-// Sending back lets the employee edit again. What they had submitted is kept in the log before it is cleared.
-async function tsReopen() {
+// Save changes: the edits are already saved as they are made. This sends the timesheet back to the employee (to check
+// and submit again). The original stays, so the changes keep showing in red for everyone.
+async function tsSaveChanges() {
   const c = ADM.cur;
-  if (!c || !ADM.canEdit || !confirm('Send this timesheet back to the employee to edit? Approvals will be cleared.')) return;
-  const snapshot = clone(c.days);
+  if (!c || !ADM.canEdit || c.status !== 'in_review') return;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // fires the change for a box still being typed in
+  await sleep(500);
+  if (!confirm(`Save your changes and send this timesheet back to ${c.person.displayName}? They will see what you changed in red, and can check it and submit it again.`)) return;
+  const name = c.person.displayName;
   Object.values(c.days).forEach(d => d.jobs.forEach(j => { j.approved = false; }));
-  const log = { sheetId: c.id, userId: c.userId, employeeId: c.person.id, employeeName: c.person.displayName, weekStart: c.weekStart,
-    adminId: ADM.s.user.uid, adminName: adminName(), atISO: new Date().toISOString(), at: TS(), action: 'send_back', label: 'Sent back', snapshot };
+  const log = { sheetId: c.id, userId: c.userId, employeeId: c.person.id, employeeName: name, weekStart: c.weekStart,
+    adminId: ADM.s.user.uid, adminName: adminName(), atISO: new Date().toISOString(), at: TS(), action: 'send_back', label: 'Saved and sent back to the employee', snapshot: clone(c.days) };
   try {
     const b = db.batch();
-    b.update(db.collection('timesheets').doc(c.id), { days: c.days, status: 'draft', original: null, reviewedBy: ADM.s.user.uid, reviewedAt: TS() });
+    b.update(db.collection('timesheets').doc(c.id), { days: c.days, status: 'draft', adminSaved: clone(c.days), reviewedBy: ADM.s.user.uid, reviewedAt: TS() });
     b.set(db.collection('timesheetLog').doc(), log);
     await b.commit();
     await renderAdminWeek();
-  } catch (err) { say('reviewMsg', 'Could not reopen: ' + (err.code || err.message), 'error'); }
+    say('listMsg', `Changes saved. ${name}'s timesheet has been sent back to them; the changes show in red on it.`, 'ok');
+  } catch (err) { say('reviewMsg', 'Could not save: ' + (err.code || err.message), 'error'); reportError(err, 'Saving changes'); }
 }
 
 function tsBackToList() { renderAdminWeek(); }

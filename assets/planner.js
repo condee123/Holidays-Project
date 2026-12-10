@@ -55,12 +55,14 @@ async function plEnsureJobs(keys, force) {
   }));
 }
 
+// With no job number yet, the description belongs to the cell (person + day) until a number is entered
+const plCellKey = (emp, date) => `CELL_${PL.weekStart}_${emp}_${date}`;
 const plNote = key => (key && PL.jobs[key] && PL.jobs[key].description) || '';
 
 // The corner lives on the Site Name cell. Editors always see one (grey = no description, coloured = has one);
 // everyone else sees it when the job has a description.
 function plMark(td, jobValue) {
-  const key = plJobKey(jobValue);
+  const key = plJobKey(jobValue) || plCellKey(td.dataset.emp, td.dataset.date);
   const note = plNote(key);
   td.dataset.note = key;
   td.dataset.jobv = String(jobValue || '').trim();
@@ -68,8 +70,8 @@ function plMark(td, jobValue) {
   if (PL.canEdit) {
     let b = td.querySelector('.pl-note');
     if (!b) { td.insertAdjacentHTML('beforeend', '<button type="button" class="pl-note" tabindex="-1"></button>'); b = td.querySelector('.pl-note'); }
-    b.setAttribute('aria-label', !key ? 'Job description (type a job number first)' : note ? `Job description for ${td.dataset.jobv}` : `Add a description for ${td.dataset.jobv}`);
-    b.title = !key ? 'Type a job number first' : note ? 'Job description' : 'Add a job description';
+    b.setAttribute('aria-label', note ? 'Job description' : 'Add a job description');
+    b.title = note ? 'Job description' : 'Add a job description';
   } else {
     td.title = note ? (note.length > 90 ? note.slice(0, 90) + '…' : note) : '';
     if (note) { td.tabIndex = 0; td.setAttribute('role', 'button'); } else { td.removeAttribute('tabindex'); td.removeAttribute('role'); }
@@ -140,6 +142,10 @@ async function plLoad() {
     PL.holidays = cal.docs.map(d => d.data()).filter(x => x.endDate >= ws);
     PL.rota = rota;
     await plEnsureJobs(Object.values(PL.rows).flatMap(days => Object.values(days).map(c => plJobKey(c && c.job))), true);
+    // Descriptions written before a job number existed belong to a cell of this week
+    Object.keys(PL.jobs).filter(k => k.startsWith('CELL_')).forEach(k => delete PL.jobs[k]);
+    try { (await db.collection('plannerJobs').where('weekStart', '==', ws).get()).docs.forEach(d => { PL.jobs[d.id] = d.data(); }); }
+    catch (err) { console.warn('Cell descriptions not loaded:', err.message); }
   } catch (err) {
     $('plBody').innerHTML = `<tr><td colspan="15" class="note--error">Could not load the planner: ${esc(err.message)}</td></tr>`;
     reportError(err, 'Weekly planner');
@@ -233,7 +239,7 @@ function plOnEdit(ev) {
   PL.rows[emp][date] = PL.rows[emp][date] || { job: '', site: '' };
   PL.rows[emp][date][f] = el.value;
   plPaint(el.closest('tr'));
-  if (f === 'job' && ev.type === 'change') plEnsureJobs([plJobKey(el.value)]).then(() => { if (PL.rows[emp] && el.isConnected) plPaint(el.closest('tr')); });
+  if (f === 'job' && ev.type === 'change') plEnsureJobs([plJobKey(el.value)]).then(() => plAdoptCellNote(emp, date, el.value)).then(() => { if (PL.rows[emp] && el.isConnected) plPaint(el.closest('tr')); });
   plQueueSave(emp, date, ev.type === 'change');
 }
 
@@ -270,6 +276,23 @@ async function plFlush() {
   await Promise.all(keys.map(plSave));
 }
 
+// A job number was typed on a cell that had its own description: the description moves to the job
+// (unless that job already has one), so it shows everywhere the job appears
+async function plAdoptCellNote(emp, date, value) {
+  const jk = plJobKey(value), ck = plCellKey(emp, date);
+  const note = PL.jobs[ck];
+  if (!PL.canEdit || !jk || !note || !note.description) return;
+  try {
+    if (!plNote(jk)) {
+      const rec = { job: String(value).trim(), description: note.description, updatedBy: PL.s.user.uid, updatedByName: note.updatedByName || '', updatedAt: TS() };
+      await db.collection('plannerJobs').doc(jk).set(rec);
+      PL.jobs[jk] = { ...rec, updatedAt: null };
+    }
+    await db.collection('plannerJobs').doc(ck).delete();
+    PL.jobs[ck] = null;
+  } catch (err) { console.warn('Could not move the description to the job:', err.message); }
+}
+
 /* ---- the job description pop-up ---- */
 
 function plOnNoteClick(ev) {
@@ -290,12 +313,11 @@ function plOpenPop(td) {
   const typed = td.dataset.jobv || '';
   const site = (td.querySelector('input') ? td.querySelector('input').value : td.textContent).trim();
   PL.pop = { key, td, typed };
-  $('plPopT').textContent = typed ? (site ? `${typed} · ${site}` : typed) : 'Job description';
+  $('plPopT').textContent = typed ? (site ? `${typed} · ${site}` : typed) : (site ? `No job number yet · ${site}` : 'No job number yet');
   const meta = job && job.updatedByName ? `Last edited by ${esc(job.updatedByName)}${plStamp(job.updatedAt) ? ', ' + esc(plStamp(job.updatedAt)) : ''}` : '';
-  $('plPopBody').innerHTML = PL.canEdit && !key
-    ? '<p class="plpop-text">Type a job number in this day\'s Job No box first, then come back here to add its description.</p>'
-    : PL.canEdit
-    ? `<label for="plPopText">Job description <small>(shown wherever job ${esc(typed)} appears)</small></label>
+  const forWhat = typed ? `shown wherever job ${esc(typed)} appears` : 'for this cell only; it moves to the job when you type a job number';
+  $('plPopBody').innerHTML = PL.canEdit
+    ? `<label for="plPopText">Job description <small>(${forWhat})</small></label>
        <textarea id="plPopText" rows="5" maxlength="1000" placeholder="What is the job? Site contact, access, parts to take…">${esc(plNote(key))}</textarea>
        <div class="plpop-actions"><button type="button" data-action="pl-note-save">Save</button>${plNote(key) ? '<button type="button" class="ghost" data-action="pl-note-remove">Remove</button>' : ''}</div>
        <p id="plPopMsg" class="note" role="status" aria-live="polite"></p>${meta ? `<small class="muted">${meta}</small>` : ''}`
@@ -321,7 +343,8 @@ async function plSaveNote(remove) {
   const ref = db.collection('plannerJobs').doc(pop.key);
   try {
     if (text) {
-      const rec = { job: pop.typed, description: text, updatedBy: PL.s.user.uid, updatedByName: (PL.s.emp && PL.s.emp.displayName) || PL.s.p.displayName || '', updatedAt: TS() };
+      const cellNote = pop.key.startsWith('CELL_');
+      const rec = { job: pop.typed, description: text, ...(cellNote ? { weekStart: PL.weekStart, employeeId: pop.td.dataset.emp, date: pop.td.dataset.date } : {}), updatedBy: PL.s.user.uid, updatedByName: (PL.s.emp && PL.s.emp.displayName) || PL.s.p.displayName || '', updatedAt: TS() };
       await ref.set(rec);
       PL.jobs[pop.key] = { ...rec, updatedAt: null };
     } else {

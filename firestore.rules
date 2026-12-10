@@ -112,6 +112,7 @@ service cloud.firestore {
             && request.resource.data.weekStart == resource.data.weekStart
             // the copy of what the employee originally submitted can only be written by an admin
             && request.resource.data.get('original', null) == resource.data.get('original', null)
+            && request.resource.data.get('adminSaved', null) == resource.data.get('adminSaved', null)
             && resource.data.status in ['draft', 'submitted']
             && request.resource.data.status in ['draft', 'submitted']);
       allow delete: if isAdmin();
@@ -158,6 +159,18 @@ service cloud.firestore {
              == request.auth.uid;
       allow update: if false;
       allow delete: if isAdmin();
+    }
+
+    // passwordRequests/{normalised name}: "I forgot my password" requests from the sign-in page.
+    // Anyone may create one (and only one per name: a second attempt is an update, which is refused);
+    // only admins can read, change or clear them.
+    match /passwordRequests/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['displayName', 'requestedAt', 'status'])
+        && request.resource.data.status == 'open'
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.displayName.size() <= 80;
+      allow read, update, delete: if isAdmin();
     }
 
     // loginDirectory/{uid}: display names for the sign-in dropdown. Public on purpose

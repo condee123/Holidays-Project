@@ -8,7 +8,7 @@ const auth = firebase.auth();
 let db = firebase.firestore();   // swapped for a view-only copy while an admin is viewing as an employee
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '19';
+const APP_VERSION = '20';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -112,7 +112,10 @@ const ACTIONS = {
   'sync-names': syncNamesClicked,
   'apply-bh-rules': applyBankHolidayRules,
   'create-display': createDisplayUser,
-  'create-test': createTestUser
+  'create-test': createTestUser,
+  'pw-reset': el => pwReset(el.dataset.uid, el.dataset.req),
+  'pw-reset-pick': () => pwReset($('pwWho').value, null),
+  'pw-dismiss': el => pwDismiss(el.dataset.req)
 };
 
 document.addEventListener('click', e => {
@@ -261,6 +264,15 @@ function allocateLeave(items, pool) {
     out[it.key] = { paid, unpaid: Math.round((it.days - paid) * 100) / 100 };
   });
   return out;
+}
+
+// The last n leave days of a request: entitlement is used from the first day, so the unpaid days come at the end
+function lastLeaveDays(a, b, team, rota, set, unpaid) {
+  const n = Math.ceil((unpaid || 0) - 0.001);
+  if (n <= 0) return [];
+  const days = [], d = new Date(a + 'T12:00:00'), end = new Date(b + 'T12:00:00');
+  while (d <= end) { if (isLeaveDay(iso(d), team, rota, set)) days.push(iso(d)); d.setDate(d.getDate() + 1); }
+  return days.slice(-n);
 }
 
 // Warnings to show when a new request would be unpaid, or would push a later holiday into unpaid
@@ -508,11 +520,75 @@ async function signIn(e) {
   }
 }
 
+// Forgotten password. The site has no working email, so choosing your name sends a request to the administrators,
+// who reset it and tell you a temporary password. (A real email address still gets the normal reset email.)
 async function resetPw() {
-  const v = needsEmail() ? $('name').value.trim() : '';
-  if (!v.includes('@')) return say('message', 'To email a reset link, choose "use my email" in the list and type your email address. Otherwise contact an administrator.', 'error');
-  try { await auth.sendPasswordResetEmail(v); } catch (_) { /* don't reveal whether the account exists */ }
-  say('message', 'If that account exists, a reset email has been sent.', 'ok');
+  const typed = needsEmail() ? $('name').value.trim() : '';
+  if (typed.includes('@')) {
+    try { await auth.sendPasswordResetEmail(typed); } catch (_) { /* don't reveal whether the account exists */ }
+    return say('message', 'If that account exists, a reset email has been sent.', 'ok');
+  }
+  const name = (needsEmail() ? typed : $('who').value).trim();
+  if (!name || $('who').value === '') return say('message', 'Choose your name in the list first, then press the button again.', 'error');
+  try {
+    await db.collection('passwordRequests').doc(name.toLowerCase().replace(/[^a-z0-9]+/g, '-')).set({ displayName: name, requestedAt: TS(), status: 'open' });
+  } catch (err) {
+    if (err.code !== 'permission-denied') return say('message', 'Could not send the request (' + (err.code || err.message) + '). Please tell an administrator.', 'error');
+    // A request for this name is already waiting: that is fine
+  }
+  say('message', 'Your request has been sent to the administrators. They will reset your password and tell you a temporary one; you will then be asked to choose your own.', 'ok');
+}
+
+// Admin: password requests and resets (Employees page). The reset itself runs in a Cloud Function, because only
+// the Firebase Admin SDK is allowed to change somebody else's password.
+let PWR = [];
+async function renderPwResets() {
+  if (!$('pwRows')) return;
+  try {
+    const [rq, pr] = await Promise.all([db.collection('passwordRequests').get(), db.collection('profiles').get()]);
+    PWR = rq.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => x.status === 'open')
+      .sort((a, b) => String(a.displayName).localeCompare(String(b.displayName)));
+    const byName = {};
+    pr.docs.forEach(d => { byName[String(d.data().displayName || '').toLowerCase()] = d.id; });
+    const people = pr.docs.map(d => ({ uid: d.id, ...d.data() })).filter(x => x.displayName && x.role !== 'display')
+      .sort((a, b) => a.displayName.localeCompare(b.displayName));
+    $('pwRows').innerHTML = PWR.length ? PWR.map(x => {
+      const uid = byName[String(x.displayName).toLowerCase()];
+      const when = x.requestedAt && x.requestedAt.toDate ? x.requestedAt.toDate().toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+      return `<tr><td data-label="Name"><b>${esc(x.displayName)}</b></td><td data-label="Asked">${esc(when)}</td><td data-label="">` +
+        (uid ? `<button type="button" class="small" data-action="pw-reset" data-uid="${esc(uid)}" data-req="${esc(x.id)}">Reset password</button> ` : '<span class="note">No matching login</span> ') +
+        `<button type="button" class="small ghost" data-action="pw-dismiss" data-req="${esc(x.id)}">Dismiss</button></td></tr>`;
+    }).join('') : '<tr><td colspan="3" class="note">No password requests waiting.</td></tr>';
+    $('pwWho').innerHTML = '<option value="">Choose a person…</option>' + people.map(x => `<option value="${esc(x.uid)}">${esc(x.displayName)}</option>`).join('');
+  } catch (err) {
+    $('pwRows').innerHTML = `<tr><td colspan="3" class="note--error">Could not load requests: ${esc(err.code || err.message)}</td></tr>`;
+  }
+}
+
+async function pwReset(uid, reqId) {
+  if (!uid) return say('pwNote', 'Choose a person first.', 'error');
+  if (!confirm('Reset this password to a new temporary one? Their current password will stop working.')) return;
+  say('pwNote', 'Resetting…');
+  try {
+    const res = await firebase.functions().httpsCallable('resetPassword')({ uid });
+    if (reqId) await db.collection('passwordRequests').doc(reqId).delete();
+    const name = (res.data && res.data.displayName) || 'them';
+    $('pwResult').hidden = false;
+    $('pwResult').innerHTML = `Temporary password for <b>${esc(name)}</b>: <code class="temp">${esc(res.data.tempPassword)}</code><br>` +
+      'Tell them this password now. It is only shown once. When they sign in they will be asked to choose their own.';
+    say('pwNote', 'Password reset.', 'ok');
+    renderPwResets();
+  } catch (err) {
+    const missing = err.code === 'functions/not-found' || err.code === 'functions/unavailable' || /functions/.test(String(err.message)) && !firebase.functions;
+    say('pwNote', missing
+      ? 'The reset service is not set up yet. Follow "Password resets" in the README (deploy the resetPassword function), then try again.'
+      : 'Could not reset: ' + (err.message || err.code), 'error');
+  }
+}
+
+async function pwDismiss(reqId) {
+  try { await db.collection('passwordRequests').doc(reqId).delete(); renderPwResets(); }
+  catch (err) { say('pwNote', 'Could not dismiss: ' + (err.code || err.message), 'error'); }
 }
 
 // Public list of names for the sign-in dropdown (loginDirectory holds display names only)
@@ -912,7 +988,8 @@ async function initEmployee() {
       }
       batch.set(ref, data);
       // Minimal public record for the shared calendar (initials + dates only)
-      batch.set(db.collection('calendarEntries').doc(ref.id), { employeeId: e.id, initials: e.initials, startDate: c.a, endDate: c.b, session: c.k, status: 'pending' });
+      const alloc = c.deduct > 0 ? allocateLeave([...t.items, { key: 'new', date: c.a, days: c.deduct }], t.pool).new : { unpaid: 0 };
+      batch.set(db.collection('calendarEntries').doc(ref.id), { employeeId: e.id, employeeName: e.displayName, initials: e.initials, startDate: c.a, endDate: c.b, session: c.k, status: 'pending', unpaidDates: lastLeaveDays(c.a, c.b, e.team, rota, set, alloc.unpaid) });
       await batch.commit();
       $('request').reset();
       $('employee').value = e.displayName;
@@ -927,6 +1004,7 @@ async function initEmployee() {
    ========================================================================== */
 
 let NAMES = {};
+let DIRNAMES = {};   // employee id -> full name, from the public sign-in name list (used where the employee records are private)
 
 async function initAdmin() {
   const s = await guard({ admin: true });
@@ -934,6 +1012,17 @@ async function initAdmin() {
   await setupCalendar();
   await loadQueue();
   draw();
+  pwAlert();
+}
+
+// A line at the top of the admin page when somebody has asked for a password reset
+async function pwAlert() {
+  if (!$('pwAlert')) return;
+  try {
+    const n = (await db.collection('passwordRequests').get()).docs.filter(d => d.data().status === 'open').length;
+    $('pwAlert').hidden = !n;
+    if (n) $('pwAlert').innerHTML = `<b>${n} password reset ${n === 1 ? 'request is' : 'requests are'} waiting.</b> <a href="employees.html#pwCard">Open the Employees page</a> to reset ${n === 1 ? 'it' : 'them'}.`;
+  } catch (_) { /* not an admin view, or rules not published yet */ }
 }
 
 async function loadQueue() {
@@ -960,6 +1049,8 @@ async function loadQueue() {
       Object.entries(t.alloc).forEach(([k, a]) => { unpaidOf[k] = a.unpaid; });
     });
 
+    syncCalendarMarks(entries, emp, unpaidOf, set, rota).catch(err => console.warn('Calendar unpaid marks not updated:', err.message));
+
     $('pending').innerHTML = rows.length ? rows.map(x => {
       const others = entries.filter(en => en.id !== x.id && en.startDate <= x.endDate && en.endDate >= x.startDate)
         .map(en => `${esc(NAMES[en.employeeId] || en.initials)}${en.status === 'pending' ? ' <small>(pending)</small>' : ''}`);
@@ -982,6 +1073,26 @@ async function loadQueue() {
   } catch (err) {
     $('pending').innerHTML = `<tr><td colspan="6" class="note--error">Could not load the queue: ${esc(err.message)}</td></tr>`;
     reportError(err, 'Approval queue');
+  }
+}
+
+// Keeps the public calendar entries up to date: the person's full name (for the hover text) and which days are
+// unpaid (entitlement is used in date order, so adding an earlier holiday can push a later one into unpaid).
+async function syncCalendarMarks(entries, emp, unpaidOf, set, rota) {
+  const ops = [];
+  entries.forEach(en => {
+    const e = emp[en.employeeId];
+    if (!e || !e.hasName) return;
+    const dates = lastLeaveDays(en.startDate, en.endDate, e.team, rota, set, unpaidOf[en.id] || 0);
+    const upd = {};
+    if ((en.unpaidDates || []).join(',') !== dates.join(',')) upd.unpaidDates = dates;
+    if (en.employeeName !== e.displayName) upd.employeeName = e.displayName;
+    if (Object.keys(upd).length) ops.push([en.id, upd]);
+  });
+  for (let i = 0; i < ops.length; i += 400) {
+    const b = db.batch();
+    ops.slice(i, i + 400).forEach(([id, upd]) => b.update(db.collection('calendarEntries').doc(id), upd));
+    await b.commit();
   }
 }
 
@@ -1024,6 +1135,7 @@ async function initEmployees() {
   $('shutdownForm').onsubmit = saveShutdowns;
   renderDisplayUser();
   renderTestUser();
+  renderPwResets();
   ['s1start', 's1end', 's2start', 's2end'].forEach(id => { $(id).onchange = previewShutdown; });
   $('emps').addEventListener('input', onCellEdit);
   $('emps').addEventListener('change', onCellEdit);
@@ -1514,9 +1626,15 @@ function monthCells(y, m, entries, rota, set) {
     if (shut) tags += '<span class="tag">Shutdown</span>';
 
     const chips = entries.filter(x => x.startDate <= k && x.endDate >= k)
-      .map(x => `<span class="chip ${esc(x.status)}" title="${esc(NAMES[x.employeeId] || x.initials)}">${esc(x.initials)}${x.session !== 'FULL' ? ' ' + esc(x.session) : ''}</span>`).join('');
+      .map(x => {
+        const unpaid = Array.isArray(x.unpaidDates) && x.unpaidDates.includes(k);
+        const who = x.employeeName || NAMES[x.employeeId] || DIRNAMES[x.employeeId] || x.initials;
+        const tip = who + (x.session !== 'FULL' ? ` (${x.session === 'AM' ? 'morning' : 'afternoon'})` : '') + (x.status === 'pending' ? ' – awaiting approval' : '') + (unpaid ? ' – unpaid day' : '');
+        return `<span class="chip ${esc(x.status)}${unpaid ? ' unpaid' : ''}" title="${esc(tip)}" aria-label="${esc(tip)}">${esc(x.initials)}${x.session !== 'FULL' ? ' ' + esc(x.session) : ''}</span>`;
+      }).join('');
 
-    html += `<div class="${cls}"><b>${d}</b>${r.bankHoliday ? `<small>${esc(r.label)}</small>` : ''}<div>${tags}</div><div>${chips}</div></div>`;
+    // The date and the T1 / T2 off tags share one line
+    html += `<div class="${cls}"><div class="dh"><b>${d}</b>${tags}</div>${r.bankHoliday ? `<small>${esc(r.label)}</small>` : ''}<div>${chips}</div></div>`;
   }
   return html;
 }
@@ -1528,6 +1646,8 @@ async function loadRange(fIso, lIso, noteId) {
       db.collection('calendarEntries').where('startDate', '<=', lIso).get(),
       getRota(fIso, lIso)
     ]);
+    try { const dir = await db.collection('loginDirectory').get(); DIRNAMES = Object.fromEntries(dir.docs.map(d => [d.id, d.data().displayName])); }
+    catch (_) { /* names are optional: initials still show */ }
     say(noteId, '');
     return { ok: true, entries: es.docs.map(d => d.data()).filter(x => x.endDate >= fIso), rota };
   } catch (err) {
