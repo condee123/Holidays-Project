@@ -45,7 +45,7 @@ async function withRetry(fn, tries = 3) {
 }
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '27';
+const APP_VERSION = '28';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -458,7 +458,7 @@ async function guard(opts = {}) {
   if (opts.tsEditor && p.role !== 'admin' && p.timesheetEditor !== true) { location.href = 'home.html'; return; }
   // Tool request managers: admins, plus people an admin has ticked on the Tool Requests people page
   if (opts.toolAdmin && p.role !== 'admin' && p.toolAdmin !== true) { location.href = 'home.html'; return; }
-  if (opts.admin && p.role !== 'admin') { location.href = /^(ts|pl|tl)-/.test(page || '') ? landingFor(p.role) : homeFor(p.role); return; }
+  if (opts.admin && p.role !== 'admin') { location.href = /^(ts|pl|tl|ad)-/.test(page || '') ? landingFor(p.role) : homeFor(p.role); return; }
 
   let emp;
   if (viewing) emp = viewing.emp;
@@ -564,17 +564,19 @@ function buildNav(p, emp) {
     if (admin) links.push(['timesheet-people.html', 'Who fills in timesheets']);
     if (emp && (admin || emp.timesheetRequired)) links.push(['timesheet.html', 'My timesheet']);
     if (brand) { brand.textContent = admin ? 'Timesheet Log · Admin' : reviewer ? 'Timesheet Log · Review' : 'Timesheet Log'; brand.href = 'home.html'; }
+  } else if (area.startsWith('ad-')) {
+    links.push(['admin-tools.html', 'Admin Tools'], ['admin-permissions.html', 'Permissions']);
+    if (brand) { brand.textContent = 'Admin Tools'; brand.href = 'home.html'; }
   } else if (area.startsWith('tl-')) {
     links.push(['tools.html', 'My tool requests']);
     if (admin || p.toolAdmin === true) links.push(['tools-admin.html', 'Manage requests']);
-    if (admin) links.push(['tools-people.html', 'Who manages them']);
     if (brand) { brand.textContent = 'Tool Requests'; brand.href = 'home.html'; }
   } else if (area.startsWith('pl-')) {
     links.push(['planner.html', 'Planner']);
     if (admin) links.push(['planner-people.html', 'Planner setup']);
     if (brand) { brand.textContent = admin ? 'Weekly Planner · Admin' : 'Weekly Planner'; brand.href = 'home.html'; }
   } else {
-    if (admin) links.push(['admin.html', 'Approvals'], ['employees.html', 'Employees'], ['holiday-log.html', 'Holiday log'], ['admin-tools.html', 'Admin Tools']);
+    if (admin) links.push(['admin.html', 'Approvals'], ['employees.html', 'Employees'], ['holiday-log.html', 'Holiday log']);
     if (!admin || emp) links.push(['employee.html', 'My holidays']);
     links.push(['calendar.html', 'Calendar']);
     if (brand) { brand.textContent = admin ? 'Holiday Tracker · Admin' : 'Holiday Tracker'; brand.href = 'home.html'; }
@@ -1280,7 +1282,6 @@ async function initEmployees() {
   $('newEmp').onsubmit = addEmployee;
   $('emps').addEventListener('input', onCellEdit);
   $('emps').addEventListener('change', onCellEdit);
-  $('emps').addEventListener('change', onAdminToggle);
   await safeRender();
 }
 
@@ -1484,7 +1485,7 @@ async function applyBankHolidayRules() {
 async function safeRender() {
   try { await renderEmployees(); }
   catch (err) {
-    $('emps').innerHTML = `<tr><td colspan="17" class="note--error">Could not show the employees: ${esc(err.message)}</td></tr>`;
+    $('emps').innerHTML = `<tr><td colspan="16" class="note--error">Could not show the employees: ${esc(err.message)}</td></tr>`;
     reportError(err, 'Employees table');
   }
 }
@@ -1562,17 +1563,16 @@ async function wipeHolidays() {
 
 async function renderEmployees() {
   const set = await getSettings();
-  let es, rs, ls, ps, bs;
+  let es, rs, ls, bs;
   try {
-    [es, rs, ls, ps, bs] = await Promise.all([
+    [es, rs, ls, bs] = await Promise.all([
       db.collection('employees').get(),
       db.collection('holidayRequests').get(),
       db.collection('holidayLog').get(),
-      db.collection('profiles').get(),
       db.collection('birthdayUse').get()
     ]);
   } catch (err) {
-    $('emps').innerHTML = `<tr><td colspan="17" class="note--error">Could not load employees: ${esc(err.message)}</td></tr>`;
+    $('emps').innerHTML = `<tr><td colspan="16" class="note--error">Could not load employees: ${esc(err.message)}</td></tr>`;
     reportError(err, 'Employees');
     return;
   }
@@ -1582,7 +1582,6 @@ async function renderEmployees() {
   EMPS = es.docs.map(d => normEmp(d.id, d.data())).sort(byName);
   const reqs = rs.docs.map(d => d.data());
   const logs = ls.docs.map(d => d.data());
-  const roles = Object.fromEntries(ps.docs.map(d => [d.id, d.data().role]));
   const year = Number(set.holidayYearStart.slice(0, 4));
   const birthdayUsers = new Set(bs.docs.map(d => d.data()).filter(b => b.year === year).map(b => b.userId));
   const num = (field, v) => `<td><input class="cell num" type="number" step="0.5" min="0" data-field="${field}" value="${esc(v)}" aria-label="${field}"></td>`;
@@ -1591,7 +1590,6 @@ async function renderEmployees() {
   $('empCount').textContent = `${EMPS.length} records` + (unnamed ? ` · ${unnamed} without a name` : '');
   $('emps').innerHTML = EMPS.map(x => {
     const t = summarise(x, reqs.filter(r => r.employeeId === x.id), logs.filter(l => l.employeeId === x.id), set, rota);
-    const role = roles[x.userId] || 'employee';
     const self = x.userId === window._me;
     return `
       <tr data-id="${esc(x.id)}">
@@ -1610,10 +1608,9 @@ async function renderEmployees() {
         <td class="num">${fmt(t.sickDays)}</td>
         <td class="num ${bfClass(t.bradford)}">${fmt(t.bradford)}</td>
         <td class="chk" title="Birthday day ${birthdayUsers.has(x.userId) ? 'used' : 'not used yet'}">${birthdayUsers.has(x.userId) ? '✓' : '–'}</td>
-        <td class="chk"><input type="checkbox" data-admin-uid="${esc(x.userId)}"${role === 'admin' ? ' checked' : ''}${self || !x.userId ? ' disabled' : ''} aria-label="Administrator"></td>
         <td class="chk">${self ? '' : `<button type="button" class="small red" data-action="emp-remove" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.displayName || 'this record')}">Remove</button>`}</td>
       </tr>`;
-  }).join('') || '<tr><td colspan="17" class="empty">No employees found in the employees collection.</td></tr>';
+  }).join('') || '<tr><td colspan="16" class="empty">No employees found in the employees collection.</td></tr>';
   updateSaveBar();
 }
 
@@ -1702,20 +1699,6 @@ async function addEmployee(ev) {
     safeRender();
   } catch (err) { say('addNote', err.message, 'error'); }
   finally { try { await sec.auth().signOut(); await sec.delete(); } catch (_) { /* ignore */ } }
-}
-
-function onAdminToggle(ev) {
-  const el = ev.target.closest('[data-admin-uid]');
-  if (!el) return;
-  const role = el.checked ? 'admin' : 'employee';
-  if (!confirm(`Change this account to "${role}"?`)) { el.checked = !el.checked; return; }
-  toggleRole(el.dataset.adminUid, role);
-}
-
-async function toggleRole(uid, role) {
-  if (!uid) return;
-  try { await db.collection('profiles').doc(uid).update({ role }); await safeRender(); }
-  catch (err) { reportError(err, 'Changing role'); }
 }
 
 /* ==========================================================================
@@ -1937,7 +1920,7 @@ async function drawTv() {
 
 const EXPECTED_PAGE = {
   'index.html': 'login', 'change-password.html': 'change', 'employee.html': 'employee',
-  'calendar.html': 'calendar', 'admin.html': 'admin', 'employees.html': 'employees', 'admin-tools.html': 'tools', 'holiday-log.html': 'log'
+  'calendar.html': 'calendar', 'admin.html': 'admin', 'employees.html': 'employees', 'admin-tools.html': 'ad-tools', 'admin-permissions.html': 'ad-perms', 'holiday-log.html': 'log'
 };
 
 function fileMismatch() {
@@ -1964,7 +1947,7 @@ labelStackedTables();
 
 document.body.insertAdjacentHTML('beforeend', `<footer class="ver">Version ${APP_VERSION} · Created by Connor Dennison</footer>`);
 
-const INIT = { login: initLogin, change: initChange, employee: initEmployee, admin: initAdmin, employees: initEmployees, tools: initTools, log: initLog, calendar: initCalendar };
+const INIT = { login: initLogin, change: initChange, employee: initEmployee, admin: initAdmin, employees: initEmployees, 'ad-tools': initTools, log: initLog, calendar: initCalendar };
 function start() {
   if (fileMismatch()) return;
   if (INIT[page]) Promise.resolve().then(() => INIT[page]()).catch(err => { console.error(err); showLoadError(err); });

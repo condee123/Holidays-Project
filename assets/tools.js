@@ -11,8 +11,8 @@
    so the figures update by themselves each week.
    ========================================================================== */
 
-Object.assign(EXPECTED_PAGE, { 'tools.html': 'tl-mine', 'tools-admin.html': 'tl-admin', 'tools-people.html': 'tl-people' });
-Object.assign(INIT, { 'tl-mine': initToolsMine, 'tl-admin': initToolsAdmin, 'tl-people': initToolsPeople });
+Object.assign(EXPECTED_PAGE, { 'tools.html': 'tl-mine', 'tools-admin.html': 'tl-admin' });
+Object.assign(INIT, { 'tl-mine': initToolsMine, 'tl-admin': initToolsAdmin });
 Object.assign(ACTIONS, {
   'tl-withdraw': el => tlWithdraw(el.dataset.id),
   'tl-save': el => tlSave(el.dataset.id, false),
@@ -264,9 +264,7 @@ async function tlDecline(id) {
 
 /* ---------- Who can manage tool requests ---------- */
 
-async function initToolsPeople() {
-  const s = await guard({ admin: true });
-  if (!s) return;
+async function renderToolManagers() {
   try {
     const [es, ps] = await Promise.all([db.collection('employees').get(), db.collection('profiles').get()]);
     const prof = {}; ps.docs.forEach(d => { prof[d.id] = d.data(); });

@@ -162,7 +162,9 @@ async function initHome() {
       admin || plannerLevel === 'edit' ? 'Plan which jobs each person is on, week by week.' : 'See which jobs each person is on, week by week.',
       plannerAllowed, 'You do not have access to the planner.', 'statPl') +
     tile('04', 'TOOLS', 'tools.html', 'Tool Requests',
-      'Ask for a tool you need and see how much is left to pay off.', true, '', 'statTl');
+      'Ask for a tool you need and see how much is left to pay off.', true, '', 'statTl') +
+    (admin ? tile('05', 'ADMIN', 'admin-tools.html', 'Admin Tools',
+      'Password resets, who is an administrator, timesheet and tool request permissions, shutdown dates and trial data.', true, '', 'statAd') : '');
 
   // The numbers on each tile load afterwards; a tile works without them if one cannot be loaded
   const stat = (id, num, label, extra) => { const el = $(id); if (el) el.innerHTML = `<b>${esc(num)}</b><span>${esc(label)}</span>${extra || ''}`; };
@@ -1266,6 +1268,11 @@ async function initTsPeople() {
       updatePeopleCount('Saved.');
     } catch (err) { el.checked = !el.checked; say('peopleNote', 'Could not save: ' + (err.code || err.message), 'error'); reportError(err, 'Timesheet list'); }
   });
+  await renderPeople();
+}
+
+// Used by the Permissions page (Admin Tools project)
+function bindEditorRows() {
   $('editorRows').addEventListener('change', async ev => {
     const el = ev.target.closest('input[type=checkbox][data-admin]');
     if (!el) return;
@@ -1280,7 +1287,6 @@ async function initTsPeople() {
       say('editorNote', 'Saved.', 'ok');
     } catch (err) { el.checked = !el.checked; say('editorNote', 'Could not save: ' + (err.code || err.message), 'error'); reportError(err, 'Editing permission'); }
   });
-  await Promise.all([renderPeople(), renderEditors(), renderGuests()]);
 }
 
 // Which administrators may edit timesheets during review (everyone can view and approve)

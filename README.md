@@ -2,6 +2,13 @@
 
 Static site for GitHub Pages + Firebase Authentication + Cloud Firestore. All data comes from `Company_Holiday_Tracker.xlsx` via the one-time setup button on the sign-in page.
 
+## Version 28: Admin Tools is its own project
+* **New project "05 Admin Tools" on the home page, visible only to full administrators.** Its pages: **Admin Tools** (`admin-tools.html`: password resets, shutdown dates, bank holiday rules update, office TV login, Test login, rota summary, clear trial holiday data) and **Permissions** (`admin-permissions.html`).
+* **Permissions** gathers everything that gives someone extra powers: who is an **Administrator** (moved from the Employees page), which administrators **can edit timesheets**, **timesheet reviewers** (non-admins allowed to edit timesheets; moved from "Who fills in timesheets"), and **tool request managers** (moved from the Tool Requests project, `tools-people.html` is gone).
+* Nominated people (timesheet reviewers, tool request managers, planner editors) can still do their jobs, but cannot open Admin Tools or Permissions, so they cannot give anyone else permissions.
+* "Who fills in timesheets" and the planner setup stay in their own projects.
+* The Holiday Tracker menu no longer has Admin Tools, and the Employees table no longer has an Admin column.
+
 ## Version 27: far fewer database reads
 * **The rota is now one document** (`settings/rotaAll`) instead of about 365 separate day documents read on every employee page load. It is built automatically the first time an administrator opens a page that needs the rota (open Admin Tools or Approvals once after uploading). **Admin Tools > Rebuild rota summary** refreshes it if the rota days are ever changed. Phones keep the rota and bank holidays for 12 hours.
 * **Planner:** each week now reads only the leave around that week, not every leave entry since the start.
