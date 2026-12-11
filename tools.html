@@ -4,28 +4,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tool requests</title>
+  <title>Tool / Workwear requests</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=28">
+  <link rel="stylesheet" href="assets/style.css?v=29">
 </head>
 
 <body data-page="tl-mine">
   <header class="topbar">
-    <a class="brand" href="home.html">Tool Requests</a>
+    <a class="brand" href="home.html">Tool / Workwear Requests</a>
     <nav id="nav" aria-label="Main"></nav>
   </header>
 
   <main>
-    <h1>Tool requests</h1>
+    <h1>Tool / Workwear requests</h1>
     <p class="lead">
-      Need a tool for work? Fill in the form and an administrator will look at it. If it is ordered, you pay it back
-      in weekly amounts over the number of weeks you choose.
+      Need a tool or some workwear? Choose which one below and fill in the form. An administrator will look at it. If it
+      is ordered, you pay it back in weekly amounts over the number of weeks you choose.
     </p>
+    <div class="tl-kind" role="group" aria-label="What are you requesting?">
+      <button type="button" data-action="tl-kind" data-kind="tool" aria-pressed="true">Tool request</button>
+      <button type="button" data-action="tl-kind" data-kind="workwear" aria-pressed="false">Workwear request</button>
+    </div>
 
     <section class="card">
-      <h2>Request a tool</h2>
+      <h2 id="tlFormTitle">Request a tool</h2>
       <form id="tlForm" novalidate>
         <div class="form-grid">
           <div>
@@ -33,12 +37,20 @@
             <input id="tlName" readonly>
           </div>
           <div>
-            <label for="tlTool">Tool</label>
+            <label for="tlTool" id="tlToolLabel">Tool</label>
             <input id="tlTool" maxlength="120" required autocomplete="off">
           </div>
-          <div>
+          <div data-for="tool">
             <label for="tlCode">Product code <span class="hint">optional</span></label>
             <input id="tlCode" maxlength="60" autocomplete="off">
+          </div>
+          <div data-for="workwear" hidden>
+            <label for="tlSize">Size</label>
+            <input id="tlSize" maxlength="30" autocomplete="off">
+          </div>
+          <div data-for="workwear" hidden>
+            <label for="tlColour">Colour <span class="hint">optional</span></label>
+            <input id="tlColour" maxlength="40" autocomplete="off">
           </div>
           <div>
             <label for="tlUrl">Website link</label>
@@ -63,6 +75,10 @@
         </label>
         <p id="tlNetLine" class="note" hidden></p>
         <p class="tl-weekly">You would pay back <b id="tlWeekly">–</b> each week</p>
+        <p class="note" data-for="workwear" hidden>
+          If your workwear is approved, the company may pay part of the price as a workwear allowance. An administrator
+          sets this when they approve the request, and it reduces what you pay back.
+        </p>
         <p class="note">* This field is an estimate and subject to change if incorrect value is entered in the tools value</p>
         <button type="submit" id="tlSubmit">Send request</button>
         <p id="tlNote" class="note" role="status" aria-live="polite"></p>
@@ -70,18 +86,18 @@
     </section>
 
     <section class="card">
-      <h2>My tool requests</h2>
+      <h2>My requests</h2>
       <p class="lead">
-        Paid tools stay in the table as your record. The price can differ from what you asked for if an
+        Paid items stay in the table as your record. The price can differ from what you asked for if an
         administrator had to change it when ordering.
       </p>
       <div class="table-wrap">
         <table class="stack tl-table">
           <thead>
             <tr>
-              <th scope="col">Tool</th>
+              <th scope="col">Item</th>
               <th scope="col">Progress</th>
-              <th scope="col">Price (no tax)</th>
+              <th scope="col">You pay back (no tax)</th>
               <th scope="col">Weeks</th>
               <th scope="col">Each week</th>
               <th scope="col">Purchased</th>
@@ -102,9 +118,9 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=28"></script>
-  <script src="assets/app.js?v=28"></script>
-  <script src="assets/tools.js?v=28"></script>
+  <script src="assets/config.js?v=29"></script>
+  <script src="assets/app.js?v=29"></script>
+  <script src="assets/tools.js?v=29"></script>
 </body>
 
 </html>

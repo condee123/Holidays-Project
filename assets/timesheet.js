@@ -161,7 +161,7 @@ async function initHome() {
     tile('03', 'PLANNER', 'planner.html', 'Weekly Planner',
       admin || plannerLevel === 'edit' ? 'Plan which jobs each person is on, week by week.' : 'See which jobs each person is on, week by week.',
       plannerAllowed, 'You do not have access to the planner.', 'statPl') +
-    tile('04', 'TOOLS', 'tools.html', 'Tool Requests',
+    tile('04', 'TOOLS', 'tools.html', 'Tool / Workwear Requests',
       'Ask for a tool you need and see how much is left to pay off.', true, '', 'statTl') +
     (admin ? tile('05', 'ADMIN', 'admin-tools.html', 'Admin Tools',
       'Password resets, who is an administrator, timesheet and tool request permissions, shutdown dates and trial data.', true, '', 'statAd') : '');

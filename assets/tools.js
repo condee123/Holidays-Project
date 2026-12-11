@@ -2,6 +2,8 @@
    Tool Requests – loads after app.js and reuses its helpers
    (db, guard, say, esc, iso, addDays, dateGB, ACTIONS, INIT, TS, reportError …)
    Collection: toolRequests
+     kind: 'tool' (or missing) | 'workwear'; for workwear: size, colour (optional) and the item name is stored in `tool`
+     allowance (workwear only): £ without VAT that the company pays; set by an admin, lowers what the employee pays back
      userId, employeeId, employeeName, tool, productCode, url,
      cost (what the admin agreed; starts as the requested price), weeks (same),
      requestedCost, requestedWeeks (what the employee asked for),
@@ -18,10 +20,11 @@ Object.assign(ACTIONS, {
   'tl-save': el => tlSave(el.dataset.id, false),
   'tl-order': el => tlSave(el.dataset.id, true),
   'tl-decline': el => tlDecline(el.dataset.id),
-  'tl-filter': el => { TL.filter = el.dataset.f; tlAdminDraw(); }
+  'tl-filter': el => { TL.filter = el.dataset.f; tlAdminDraw(); },
+  'tl-kind': el => tlSetKind(el.dataset.kind)
 });
 
-const TL = { rows: [], filter: 'action' };
+const TL = { rows: [], filter: 'action', kind: 'tool' };
 const TL_ESTIMATE = '* This field is an estimate and subject to change if incorrect value is entered in the tools value';
 
 const VAT_RATE = 0.2;   // UK VAT; every price is stored and paid back WITHOUT VAT
@@ -33,9 +36,11 @@ const dayNo = s => { const [y, m, d] = s.split('-').map(Number); return Math.rou
 
 // Where a request stands today. Payments fall due on the first payment date and every 7 days after it.
 function toolState(r, today = iso(new Date())) {
-  const cost = Number(r.cost) || 0, weeks = Number(r.weeks) || 1;
+  const full = Number(r.cost) || 0, weeks = Number(r.weeks) || 1;
+  const allowance = r.kind === 'workwear' ? Math.min(full, Math.max(0, Number(r.allowance) || 0)) : 0;
+  const cost = round2(full - allowance);   // what the employee pays back
   const weekly = toolWeekly(cost, weeks);
-  const base = { weekly, cost, weeks, made: 0, left: cost, weeksLeft: weeks, next: '' };
+  const base = { weekly, cost, full, allowance, weeks, made: 0, left: cost, weeksLeft: weeks, next: '' };
   if (r.status === 'declined') return { ...base, key: 'declined', label: 'Declined', left: 0, weeksLeft: 0 };
   if (r.status !== 'ordered') return { ...base, key: 'submitted', label: 'Submitted' };
   let made = 0;
@@ -50,11 +55,16 @@ function toolState(r, today = iso(new Date())) {
   if (weeksLeft <= 0) return { ...base, key: 'paid', label: 'Paid', made, left: 0, weeksLeft: 0 };
   return { ...base, key: 'ordered', label: 'Ordered', made, left, weeksLeft, next };
 }
+// The wording shown to an employee once workwear has been approved with a company allowance
+const allowanceMsg = (r, st) => st.allowance > 0 && (st.key === 'ordered' || st.key === 'paid')
+  ? `<small class="tl-allow tl-sub">Workwear allowance: the company is paying ${gbp(st.allowance)} towards this item, so you only pay back ${gbp(st.cost)}.</small>` : '';
 const toolPill = st => `<span class="pill tl-${st.key}">${esc(st.label)}</span>`;
 const toolLink = r => {
   const u = String(r.url || '');
   const safe = /^https?:\/\//i.test(u) ? u : '';
+  const ww = r.kind === 'workwear';
   return `<b>${esc(r.tool)}</b>${r.productCode ? ` <small>${esc(r.productCode)}</small>` : ''}` +
+    (ww ? `<small class="tl-sub">Workwear · Size ${esc(r.size || '–')}${r.colour ? ' · ' + esc(r.colour) : ''}</small>` : '') +
     (safe ? `<br><a href="${esc(safe)}" target="_blank" rel="noopener noreferrer" class="tl-link">Website link</a>` : '');
 };
 // Order the table: still being paid first, then waiting for an order, then paid, then declined
@@ -69,6 +79,7 @@ async function initToolsMine() {
   if (!s) return;
   const name = (s.emp && s.emp.displayName) || s.p.displayName || '';
   $('tlName').value = name;
+  tlSetKind('tool');
   $('tlCost').oninput = $('tlWeeks').onchange = $('tlVat').onchange = tlEstimate;
   $('tlForm').onsubmit = ev => tlSubmit(ev, s, name);
   tlEstimate();
@@ -82,6 +93,18 @@ function tlNet() {
   return $('tlVat').checked ? exVat(typed) : round2(typed);
 }
 
+// Switch the form between a tool request and a workwear request
+function tlSetKind(kind) {
+  TL.kind = kind === 'workwear' ? 'workwear' : 'tool';
+  const ww = TL.kind === 'workwear';
+  document.querySelectorAll('[data-action="tl-kind"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === TL.kind)));
+  document.querySelectorAll('[data-for]').forEach(el => { el.hidden = el.dataset.for !== TL.kind; });
+  $('tlToolLabel').textContent = ww ? 'Item of workwear' : 'Tool';
+  $('tlFormTitle').textContent = ww ? 'Request workwear' : 'Request a tool';
+  $('tlNote').textContent = '';
+  tlEstimate();
+}
+
 function tlEstimate() {
   const net = tlNet(), weeks = parseInt($('tlWeeks').value, 10);
   $('tlCostLabel').textContent = $('tlVat').checked ? 'Cost with VAT (£)' : 'Cost without tax (£)';
@@ -92,31 +115,35 @@ function tlEstimate() {
 
 async function tlSubmit(ev, s, name) {
   ev.preventDefault();
+  const ww = TL.kind === 'workwear';
   const tool = $('tlTool').value.trim();
+  const size = $('tlSize').value.trim(), colour = $('tlColour').value.trim();
   let url = $('tlUrl').value.trim();
   const withVat = $('tlVat').checked, typed = round2(parseFloat($('tlCost').value));
   const cost = tlNet();
   const weeks = parseInt($('tlWeeks').value, 10);
-  if (!tool) return say('tlNote', 'Please say which tool you need.', 'error');
-  if (!url) return say('tlNote', 'Please add a website link to the tool.', 'error');
+  if (!tool) return say('tlNote', ww ? 'Please say which item of workwear you need.' : 'Please say which tool you need.', 'error');
+  if (ww && !size) return say('tlNote', 'Please enter the size.', 'error');
+  if (!url) return say('tlNote', ww ? 'Please add a website link to the item.' : 'Please add a website link to the tool.', 'error');
   if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
-  if (!(cost > 0)) return say('tlNote', 'Please enter the cost of the tool.', 'error');
+  if (!(cost > 0)) return say('tlNote', 'Please enter the cost of the item.', 'error');
   if (!(weeks >= 1 && weeks <= 10)) return say('tlNote', 'Choose between 1 and 10 weeks.', 'error');
   $('tlSubmit').disabled = true;
   try {
     await db.collection('toolRequests').add({
       userId: s.user.uid, employeeId: (s.emp && s.emp.id) || '', employeeName: name,
-      tool, productCode: $('tlCode').value.trim(), url,
+      kind: ww ? 'workwear' : 'tool', tool, url,
+      ...(ww ? { size, colour } : { productCode: $('tlCode').value.trim() }),
       cost, weeks, requestedCost: cost, requestedWeeks: weeks, enteredWithVat: withVat, enteredAmount: typed,
       status: 'submitted', createdAt: TS(), createdAtISO: new Date().toISOString()
     });
-    ['tlTool', 'tlCode', 'tlUrl', 'tlCost'].forEach(id => { $(id).value = ''; });
+    ['tlTool', 'tlCode', 'tlSize', 'tlColour', 'tlUrl', 'tlCost'].forEach(id => { $(id).value = ''; });
     $('tlWeeks').value = '4'; $('tlVat').checked = false; tlEstimate();
-    say('tlNote', 'Request sent. An administrator will look at it and the table below will show how it is getting on.', 'ok');
+    say('tlNote', (ww ? 'Workwear request sent. ' : 'Request sent. ') + 'An administrator will look at it and the table below will show how it is getting on.', 'ok');
     await tlMineLoad(s);
   } catch (err) {
     say('tlNote', 'Could not send the request: ' + (err.code === 'permission-denied' ? 'not allowed (the site rules may need updating).' : (err.code || err.message)), 'error');
-    reportError(err, 'Sending a tool request');
+    reportError(err, 'Sending a request');
   } finally { $('tlSubmit').disabled = false; }
 }
 
@@ -134,7 +161,7 @@ async function tlMineLoad(s) {
 function tlMineDraw() {
   const items = TL.rows.map(r => ({ r, st: toolState(r) })).sort(tlSort);
   if (!items.length) {
-    $('tlRows').innerHTML = '<tr><td colspan="9" class="empty">You have not requested any tools yet.</td></tr>';
+    $('tlRows').innerHTML = '<tr><td colspan="9" class="empty">You have not requested any tools or workwear yet.</td></tr>';
     $('tlFoot').innerHTML = '';
     return;
   }
@@ -146,7 +173,7 @@ function tlMineDraw() {
     return `<tr class="tl-${st.key}">
       <td data-label="Tool">${toolLink(r)}</td>
       <td data-label="Progress">${toolPill(st)}${st.key === 'submitted' ? `<br><button type="button" class="small ghost" data-action="tl-withdraw" data-id="${esc(r.id)}">Withdraw</button>` : ''}</td>
-      <td class="num" data-label="Price (no tax)"><span class="nw">${gbp(r.cost)}</span>${changed}</td>
+      <td class="num" data-label="You pay back (no tax)"><span class="nw">${gbp(st.cost)}</span>${st.allowance > 0 ? `<small class="tl-sub">Item price ${gbp(st.full)}</small>` : ''}${allowanceMsg(r, st)}${changed}</td>
       <td class="num" data-label="Weeks">${esc(r.weeks)}</td>
       <td class="num" data-label="Each week">${gbp(st.weekly)}</td>
       <td data-label="Purchased">${r.purchaseDate ? esc(dateGB(r.purchaseDate)) : '–'}</td>
@@ -159,8 +186,8 @@ function tlMineDraw() {
   const owed = round2(act.reduce((n, x) => n + x.st.left, 0));
   const weekly = round2(act.reduce((n, x) => n + x.st.weekly, 0));
   $('tlFoot').innerHTML =
-    `<tr><th scope="row" colspan="8">Total still to pay (${act.length} ${act.length === 1 ? 'tool' : 'tools'})</th><td class="num"><b>${gbp(owed)}</b></td></tr>` +
-    `<tr class="tl-weeklytotal"><th scope="row" colspan="8">Taken from your wages each week${act.length > 1 ? ' (all tools together)' : ''}</th><td class="num"><b>${gbp(weekly)}</b></td></tr>`;
+    `<tr><th scope="row" colspan="8">Total still to pay (${act.length} ${act.length === 1 ? 'item' : 'items'})</th><td class="num"><b>${gbp(owed)}</b></td></tr>` +
+    `<tr class="tl-weeklytotal"><th scope="row" colspan="8">Taken from your wages each week${act.length > 1 ? ' (all items together)' : ''}</th><td class="num"><b>${gbp(weekly)}</b></td></tr>`;
 }
 
 async function tlWithdraw(id) {
@@ -203,7 +230,9 @@ function tlAdminDraw() {
     return `<tr data-id="${esc(r.id)}" class="tl-${st.key}">
       <td data-label="Who and what"><b>${esc(r.employeeName)}</b><br>${toolLink(r)}</td>
       <td data-label="Progress">${toolPill(st)}${st.key === 'ordered' ? `<br><small>${esc(st.weeksLeft)} wks, ${gbp(st.left)} left</small>` : ''}</td>
-      <td data-label="Price (no tax)">${editable ? `<input class="cell num" data-f="cost" type="number" min="0.01" step="0.01" value="${esc(r.cost)}" aria-label="Price"><label class="tl-vat"><input type="checkbox" data-f="vat"> typed with VAT</label>` : gbp(r.cost)}${asked}${r.enteredWithVat && Number(r.enteredAmount) > 0 && Number(r.cost) === Number(r.requestedCost) ? `<small class="tl-sub">they entered ${gbp(r.enteredAmount)} with VAT</small>` : ''}</td>
+      <td data-label="Price (no tax)">${editable ? `<input class="cell num" data-f="cost" type="number" min="0.01" step="0.01" value="${esc(r.cost)}" aria-label="Price"><label class="tl-vat"><input type="checkbox" data-f="vat"> typed with VAT</label>` : gbp(r.cost)}${asked}${r.kind === 'workwear' ? (editable
+        ? `<label class="tl-vat">Company pays (£, no VAT) <input class="cell num" data-f="allowance" type="number" min="0" step="0.01" value="${esc(r.allowance || 0)}" aria-label="Workwear allowance paid by the company"></label>`
+        : `<small class="tl-sub">Company paid ${gbp(st.allowance)}</small>`) + `<small class="tl-sub">Employee pays ${gbp(st.cost)}</small>` : ''}${r.enteredWithVat && Number(r.enteredAmount) > 0 && Number(r.cost) === Number(r.requestedCost) ? `<small class="tl-sub">they entered ${gbp(r.enteredAmount)} with VAT</small>` : ''}</td>
       <td data-label="Weeks">${editable ? `<select class="cell" data-f="weeks" aria-label="Weeks">${Array.from({ length: 10 }, (_, i) => `<option${Number(r.weeks) === i + 1 ? ' selected' : ''}>${i + 1}</option>`).join('')}</select>` : esc(r.weeks)}<br><small data-weekly>${gbp(st.weekly)} a week</small></td>
       <td data-label="Purchase date">${inp('purchaseDate', 'date', r.purchaseDate, `max="${today}" aria-label="Purchase date"`)}</td>
       <td data-label="First payment">${inp('firstPaymentDate', 'date', r.firstPaymentDate, 'aria-label="First payment date"')}</td>
@@ -229,7 +258,7 @@ function tlRowValues(id) {
   const row = document.querySelector(`#tlaRows tr[data-id="${id}"]`);
   const v = f => { const el = row.querySelector(`[data-f="${f}"]`); return el ? el.value : ''; };
   const typed = parseFloat(v('cost')), withVat = !!(row.querySelector('[data-f="vat"]') || {}).checked;
-  return { cost: withVat ? exVat(typed) : round2(typed), weeks: parseInt(v('weeks'), 10), purchaseDate: v('purchaseDate') || null, firstPaymentDate: v('firstPaymentDate') || null };
+  return { allowance: round2(parseFloat(v('allowance')) || 0), cost: withVat ? exVat(typed) : round2(typed), weeks: parseInt(v('weeks'), 10), purchaseDate: v('purchaseDate') || null, firstPaymentDate: v('firstPaymentDate') || null };
 }
 
 async function tlSave(id, order) {
@@ -238,15 +267,17 @@ async function tlSave(id, order) {
   const v = tlRowValues(id);
   if (!(v.cost > 0)) return say('tlaNote', 'The price must be more than 0.', 'error');
   if (!(v.weeks >= 1 && v.weeks <= 10)) return say('tlaNote', 'Weeks must be between 1 and 10.', 'error');
+  if (r.kind === 'workwear' && (v.allowance < 0 || v.allowance > v.cost)) return say('tlaNote', 'The company allowance must be between £0 and the price of the item (without VAT).', 'error');
   if (order && (!v.purchaseDate || !v.firstPaymentDate)) return say('tlaNote', 'To mark it as ordered, enter the purchase date and the first payment date.', 'error');
   if (v.purchaseDate && v.firstPaymentDate && v.firstPaymentDate < v.purchaseDate) return say('tlaNote', 'The first payment cannot be before the purchase date.', 'error');
-  if (order && !confirm(`Mark "${r.tool}" for ${r.employeeName} as ordered? ${gbp(v.cost)} over ${v.weeks} weeks starting ${dateGB(v.firstPaymentDate)}.`)) return;
+  if (order && !confirm(`Mark "${r.tool}" for ${r.employeeName} as ordered? ${r.kind === 'workwear' && v.allowance > 0 ? `${gbp(v.cost)} less a ${gbp(v.allowance)} company allowance = ${gbp(round2(v.cost - v.allowance))}` : gbp(v.cost)} over ${v.weeks} weeks starting ${dateGB(v.firstPaymentDate)}.`)) return;
   const upd = { cost: v.cost, weeks: v.weeks, purchaseDate: v.purchaseDate, firstPaymentDate: v.firstPaymentDate };
+  if (r.kind === 'workwear') upd.allowance = v.allowance;
   if (order) { upd.status = 'ordered'; upd.orderedAt = TS(); }
   try {
     await db.collection('toolRequests').doc(id).update(upd);
     Object.assign(r, upd);
-    say('tlaNote', order ? `Marked as ordered. ${r.employeeName} can now see it.` : `Saved. Price without VAT: ${gbp(v.cost)}.`, 'ok');
+    say('tlaNote', order ? `Marked as ordered. ${r.employeeName} can now see it.` : `Saved. Price without VAT: ${gbp(v.cost)}${r.kind === 'workwear' ? `, company allowance ${gbp(v.allowance)}, employee pays ${gbp(round2(v.cost - v.allowance))}` : ''}.`, 'ok');
     tlAdminDraw();
   } catch (err) { say('tlaNote', 'Could not save: ' + (err.code || err.message), 'error'); reportError(err, 'Saving a tool request'); }
 }

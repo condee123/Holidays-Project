@@ -1,3 +1,11 @@
+# Version 29: Tool / Workwear requests
+* The Tool Requests project is now **Tool / Workwear Requests**. A switch at the top of the page changes the form between **Tool request** (unchanged) and **Workwear request**.
+* Workwear form: your name (filled in), Item of workwear, Size, Colour (optional), Website link, Cost with the VAT switch, and Weeks to pay back over.
+* **Workwear allowance:** on the Manage page an administrator (or tool request manager) enters how much the company pays for each workwear item (without VAT). The weekly payback and amount left to pay use the price **minus** the allowance. Once the request is ordered, the employee sees: "Workwear allowance: the company is paying £X towards this item, so you only pay back £Y."
+* Tools are not affected. Existing requests have no type and behave as tools.
+* **firestore.rules changed:** publish them in the Firebase console (new `kind`, `size`, `colour` fields on a request).
+* Files: `tools.html`, `tools-admin.html`, `assets/tools.js`, `assets/app.js`, `assets/timesheet.js`, `assets/style.css`, `firestore.rules`, `README.md` (all other `.html` only have the `?v=29` stamp).
+
 # Company Site: Holiday Tracker + Timesheet Log + Weekly Planner (Firebase edition)
 
 Static site for GitHub Pages + Firebase Authentication + Cloud Firestore. All data comes from `Company_Holiday_Tracker.xlsx` via the one-time setup button on the sign-in page.

@@ -45,7 +45,7 @@ async function withRetry(fn, tries = 3) {
 }
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '28';
+const APP_VERSION = '29';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -568,9 +568,9 @@ function buildNav(p, emp) {
     links.push(['admin-tools.html', 'Admin Tools'], ['admin-permissions.html', 'Permissions']);
     if (brand) { brand.textContent = 'Admin Tools'; brand.href = 'home.html'; }
   } else if (area.startsWith('tl-')) {
-    links.push(['tools.html', 'My tool requests']);
+    links.push(['tools.html', 'My requests']);
     if (admin || p.toolAdmin === true) links.push(['tools-admin.html', 'Manage requests']);
-    if (brand) { brand.textContent = 'Tool Requests'; brand.href = 'home.html'; }
+    if (brand) { brand.textContent = 'Tool / Workwear Requests'; brand.href = 'home.html'; }
   } else if (area.startsWith('pl-')) {
     links.push(['planner.html', 'Planner']);
     if (admin) links.push(['planner-people.html', 'Planner setup']);

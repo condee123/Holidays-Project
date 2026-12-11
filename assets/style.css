@@ -795,3 +795,11 @@ tr.tl-declined td, tr.tl-paid td { opacity: .82; }
 .tl-vat { display: flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 400; color: var(--muted); margin-top: 4px; }
 .tl-vat input { width: auto; }
 tr.tl-weeklytotal th, tr.tl-weeklytotal td { font-size: 1.1rem; color: #bcd6ff; }
+
+/* Tool / workwear switch and workwear allowance */
+.tl-kind { display: inline-flex; gap: 0; margin: 4px 0 18px; border: 1px solid #3b4d73; border-radius: 10px; overflow: hidden; }
+.tl-kind button { border: 0; border-radius: 0; background: #1a2740; color: #cbd5e1; padding: 10px 22px; font-weight: 600; margin: 0; }
+.tl-kind button[aria-pressed="true"] { background: #2563eb; color: #fff; }
+.tl-kind button:focus-visible { outline: 2px solid #93c5fd; outline-offset: -2px; }
+.tl-allow { color: #8fe3b0; font-family: inherit; text-align: left; line-height: 1.35; margin-top: 4px; }
+[hidden] { display: none !important; }
