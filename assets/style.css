@@ -783,3 +783,15 @@ tr.tl-declined td, tr.tl-paid td { opacity: .82; }
 .tl-table input.cell.num { width: 7em; }
 .nw { white-space: nowrap; }
 .tl-sub { display: block; }
+
+/* switch (checkbox shown as a toggle) and VAT bits, version 26 */
+.switch { display: inline-flex; align-items: center; gap: 12px; cursor: pointer; margin: 14px 0 6px; font-weight: 600; position: relative; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch .track { position: relative; width: 46px; height: 26px; border-radius: 999px; background: #243452; border: 1px solid #3b4d73; flex: none; transition: background .15s; }
+.switch .track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #cbd5e1; transition: transform .15s, background .15s; }
+.switch input:checked + .track { background: #2563eb; border-color: #60a5fa; }
+.switch input:checked + .track::after { transform: translateX(20px); background: #fff; }
+.switch input:focus-visible + .track { outline: 2px solid #93c5fd; outline-offset: 2px; }
+.tl-vat { display: flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 400; color: var(--muted); margin-top: 4px; }
+.tl-vat input { width: auto; }
+tr.tl-weeklytotal th, tr.tl-weeklytotal td { font-size: 1.1rem; color: #bcd6ff; }

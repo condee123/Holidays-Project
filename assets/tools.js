@@ -24,6 +24,8 @@ Object.assign(ACTIONS, {
 const TL = { rows: [], filter: 'action' };
 const TL_ESTIMATE = '* This field is an estimate and subject to change if incorrect value is entered in the tools value';
 
+const VAT_RATE = 0.2;   // UK VAT; every price is stored and paid back WITHOUT VAT
+const exVat = gross => round2(gross / (1 + VAT_RATE));
 const gbp = n => '£' + (Number(n) || 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
 const toolWeekly = (cost, weeks) => (Number(weeks) > 0 ? round2(Number(cost) / Number(weeks)) : 0);
@@ -67,38 +69,49 @@ async function initToolsMine() {
   if (!s) return;
   const name = (s.emp && s.emp.displayName) || s.p.displayName || '';
   $('tlName').value = name;
-  $('tlCost').oninput = $('tlWeeks').onchange = tlEstimate;
+  $('tlCost').oninput = $('tlWeeks').onchange = $('tlVat').onchange = tlEstimate;
   $('tlForm').onsubmit = ev => tlSubmit(ev, s, name);
   tlEstimate();
   await tlMineLoad(s);
 }
 
+// The price as typed, turned into the price without VAT (the amount that is paid back)
+function tlNet() {
+  const typed = parseFloat($('tlCost').value);
+  if (!(typed > 0)) return 0;
+  return $('tlVat').checked ? exVat(typed) : round2(typed);
+}
+
 function tlEstimate() {
-  const cost = parseFloat($('tlCost').value), weeks = parseInt($('tlWeeks').value, 10);
-  $('tlWeekly').textContent = cost > 0 && weeks > 0 ? gbp(toolWeekly(cost, weeks)) + ' *' : '–';
+  const net = tlNet(), weeks = parseInt($('tlWeeks').value, 10);
+  $('tlCostLabel').textContent = $('tlVat').checked ? 'Cost with VAT (£)' : 'Cost without tax (£)';
+  $('tlNetLine').hidden = !($('tlVat').checked && net > 0);
+  $('tlNetLine').textContent = `Without VAT: ${gbp(net)} (this is the amount you pay back)`;
+  $('tlWeekly').textContent = net > 0 && weeks > 0 ? gbp(toolWeekly(net, weeks)) + ' *' : '–';
 }
 
 async function tlSubmit(ev, s, name) {
   ev.preventDefault();
   const tool = $('tlTool').value.trim();
   let url = $('tlUrl').value.trim();
-  const cost = round2(parseFloat($('tlCost').value));
+  const withVat = $('tlVat').checked, typed = round2(parseFloat($('tlCost').value));
+  const cost = tlNet();
   const weeks = parseInt($('tlWeeks').value, 10);
   if (!tool) return say('tlNote', 'Please say which tool you need.', 'error');
   if (!url) return say('tlNote', 'Please add a website link to the tool.', 'error');
   if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
-  if (!(cost > 0)) return say('tlNote', 'Please enter the cost of the tool without tax.', 'error');
+  if (!(cost > 0)) return say('tlNote', 'Please enter the cost of the tool.', 'error');
   if (!(weeks >= 1 && weeks <= 10)) return say('tlNote', 'Choose between 1 and 10 weeks.', 'error');
   $('tlSubmit').disabled = true;
   try {
     await db.collection('toolRequests').add({
       userId: s.user.uid, employeeId: (s.emp && s.emp.id) || '', employeeName: name,
       tool, productCode: $('tlCode').value.trim(), url,
-      cost, weeks, requestedCost: cost, requestedWeeks: weeks,
+      cost, weeks, requestedCost: cost, requestedWeeks: weeks, enteredWithVat: withVat, enteredAmount: typed,
       status: 'submitted', createdAt: TS(), createdAtISO: new Date().toISOString()
     });
     ['tlTool', 'tlCode', 'tlUrl', 'tlCost'].forEach(id => { $(id).value = ''; });
-    $('tlWeeks').value = '4'; tlEstimate();
+    $('tlWeeks').value = '4'; $('tlVat').checked = false; tlEstimate();
     say('tlNote', 'Request sent. An administrator will look at it and the table below will show how it is getting on.', 'ok');
     await tlMineLoad(s);
   } catch (err) {
@@ -127,7 +140,8 @@ function tlMineDraw() {
   }
   $('tlRows').innerHTML = items.map(({ r, st }) => {
     const changed = (Number(r.requestedCost) !== Number(r.cost) || Number(r.requestedWeeks) !== Number(r.weeks))
-      ? `<small class="tl-changed tl-sub">You asked for ${gbp(r.requestedCost)} over ${esc(r.requestedWeeks)} ${Number(r.requestedWeeks) === 1 ? 'week' : 'weeks'}</small>` : '';
+      ? `<small class="tl-changed tl-sub">You asked for ${gbp(r.requestedCost)} over ${esc(r.requestedWeeks)} ${Number(r.requestedWeeks) === 1 ? 'week' : 'weeks'}</small>`
+      : (r.enteredWithVat && Number(r.enteredAmount) > 0 ? `<small class="tl-sub">you entered ${gbp(r.enteredAmount)} with VAT</small>` : '');
     const active = st.key === 'ordered';
     return `<tr class="tl-${st.key}">
       <td data-label="Tool">${toolLink(r)}</td>
@@ -144,8 +158,9 @@ function tlMineDraw() {
   const act = items.filter(x => x.st.key === 'ordered');
   const owed = round2(act.reduce((n, x) => n + x.st.left, 0));
   const weekly = round2(act.reduce((n, x) => n + x.st.weekly, 0));
-  $('tlFoot').innerHTML = `<tr><th scope="row" colspan="8">Total still to pay (${act.length} ${act.length === 1 ? 'tool' : 'tools'})</th><td class="num"><b>${gbp(owed)}</b></td></tr>` +
-    (act.length > 1 ? `<tr><td colspan="8" class="note">Weekly payments at the moment, all tools together</td><td class="num">${gbp(weekly)}</td></tr>` : '');
+  $('tlFoot').innerHTML =
+    `<tr><th scope="row" colspan="8">Total still to pay (${act.length} ${act.length === 1 ? 'tool' : 'tools'})</th><td class="num"><b>${gbp(owed)}</b></td></tr>` +
+    `<tr class="tl-weeklytotal"><th scope="row" colspan="8">Taken from your wages each week${act.length > 1 ? ' (all tools together)' : ''}</th><td class="num"><b>${gbp(weekly)}</b></td></tr>`;
 }
 
 async function tlWithdraw(id) {
@@ -188,7 +203,7 @@ function tlAdminDraw() {
     return `<tr data-id="${esc(r.id)}" class="tl-${st.key}">
       <td data-label="Who and what"><b>${esc(r.employeeName)}</b><br>${toolLink(r)}</td>
       <td data-label="Progress">${toolPill(st)}${st.key === 'ordered' ? `<br><small>${esc(st.weeksLeft)} wks, ${gbp(st.left)} left</small>` : ''}</td>
-      <td data-label="Price (no tax)">${editable ? `<input class="cell num" data-f="cost" type="number" min="0.01" step="0.01" value="${esc(r.cost)}" aria-label="Price">` : gbp(r.cost)}${asked}</td>
+      <td data-label="Price (no tax)">${editable ? `<input class="cell num" data-f="cost" type="number" min="0.01" step="0.01" value="${esc(r.cost)}" aria-label="Price"><label class="tl-vat"><input type="checkbox" data-f="vat"> typed with VAT</label>` : gbp(r.cost)}${asked}${r.enteredWithVat && Number(r.enteredAmount) > 0 && Number(r.cost) === Number(r.requestedCost) ? `<small class="tl-sub">they entered ${gbp(r.enteredAmount)} with VAT</small>` : ''}</td>
       <td data-label="Weeks">${editable ? `<select class="cell" data-f="weeks" aria-label="Weeks">${Array.from({ length: 10 }, (_, i) => `<option${Number(r.weeks) === i + 1 ? ' selected' : ''}>${i + 1}</option>`).join('')}</select>` : esc(r.weeks)}<br><small data-weekly>${gbp(st.weekly)} a week</small></td>
       <td data-label="Purchase date">${inp('purchaseDate', 'date', r.purchaseDate, `max="${today}" aria-label="Purchase date"`)}</td>
       <td data-label="First payment">${inp('firstPaymentDate', 'date', r.firstPaymentDate, 'aria-label="First payment date"')}</td>
@@ -213,7 +228,8 @@ function tlAdminDraw() {
 function tlRowValues(id) {
   const row = document.querySelector(`#tlaRows tr[data-id="${id}"]`);
   const v = f => { const el = row.querySelector(`[data-f="${f}"]`); return el ? el.value : ''; };
-  return { cost: round2(parseFloat(v('cost'))), weeks: parseInt(v('weeks'), 10), purchaseDate: v('purchaseDate') || null, firstPaymentDate: v('firstPaymentDate') || null };
+  const typed = parseFloat(v('cost')), withVat = !!(row.querySelector('[data-f="vat"]') || {}).checked;
+  return { cost: withVat ? exVat(typed) : round2(typed), weeks: parseInt(v('weeks'), 10), purchaseDate: v('purchaseDate') || null, firstPaymentDate: v('firstPaymentDate') || null };
 }
 
 async function tlSave(id, order) {
@@ -230,7 +246,7 @@ async function tlSave(id, order) {
   try {
     await db.collection('toolRequests').doc(id).update(upd);
     Object.assign(r, upd);
-    say('tlaNote', order ? `Marked as ordered. ${r.employeeName} can now see it.` : 'Saved.', 'ok');
+    say('tlaNote', order ? `Marked as ordered. ${r.employeeName} can now see it.` : `Saved. Price without VAT: ${gbp(v.cost)}.`, 'ok');
     tlAdminDraw();
   } catch (err) { say('tlaNote', 'Could not save: ' + (err.code || err.message), 'error'); reportError(err, 'Saving a tool request'); }
 }

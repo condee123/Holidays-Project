@@ -2,6 +2,11 @@
 
 Static site for GitHub Pages + Firebase Authentication + Cloud Firestore. All data comes from `Company_Holiday_Tracker.xlsx` via the one-time setup button on the sign-in page.
 
+## Version 26: VAT switch on tool prices, weekly total
+* **Tool request form:** a switch says whether the price you typed includes VAT (20%). With it on, the form shows the price without VAT and works out the weekly payback from that, e.g. £120 with VAT over 4 weeks = £100 without VAT = £25 a week. The same "typed with VAT" tick is on each price in Manage requests. Prices are always stored and paid back without VAT. The employee table notes when a price was typed with VAT.
+* **Employee table totals:** under "Total still to pay" there is now always a line "Taken from your wages each week" with the combined weekly amount.
+* **Publish `firestore.rules`** (two new fields are allowed on a request).
+
 ## Version 25: Tool Requests (new project)
 * **New tile on the home page: Tool Requests** (`tools.html`, `tools-admin.html`, `tools-people.html`, `assets/tools.js`).
 * **Employees** fill in Tool, Product code (optional), Website link, Cost without tax and Weeks (1 to 10). Their name is filled in automatically, and the weekly amount (cost divided by weeks) shows with an asterisk and the note about it being an estimate. The table below shows each request as Submitted, Ordered (weeks and money left, next payment date) or Paid; paid ones stay as a record. A submitted request can be withdrawn. Underneath, the total still to pay across all tools.

@@ -184,7 +184,7 @@ service cloud.firestore {
         && request.resource.data.cost is number && request.resource.data.cost > 0 && request.resource.data.cost < 100000
         && request.resource.data.weeks is number && request.resource.data.weeks >= 1 && request.resource.data.weeks <= 10
         && request.resource.data.keys().hasOnly(['userId', 'employeeId', 'employeeName', 'tool', 'productCode', 'url',
-             'cost', 'weeks', 'requestedCost', 'requestedWeeks', 'status', 'createdAt', 'createdAtISO']);
+             'cost', 'weeks', 'requestedCost', 'requestedWeeks', 'enteredWithVat', 'enteredAmount', 'status', 'createdAt', 'createdAtISO']);
       allow update: if isToolAdmin();
       allow delete: if isToolAdmin() || (isStaff() && resource.data.userId == me() && resource.data.status == 'submitted');
     }
