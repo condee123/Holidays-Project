@@ -822,3 +822,18 @@ tr.tl-weeklytotal th, tr.tl-weeklytotal td { font-size: 1.1rem; color: #bcd6ff; 
 @media (max-width: 650px) {
   table.sheet:not(.stack) th:first-child, table.sheet:not(.stack) td:first-child { position: sticky; left: 0; z-index: 2; background: #0e1730; box-shadow: 2px 0 0 rgba(141, 184, 255, .3); }
 }
+
+/* Version 31: the totals under the request table fit a phone screen */
+@media (max-width: 650px) {
+  table.stack tfoot { display: block; width: 100%; }
+  table.stack tfoot tr { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px; }
+  table.stack tfoot th, table.stack tfoot td { display: block; width: auto; border: 0; padding: 0; text-align: left; font-size: 1rem; }
+  table.stack tfoot th[colspan] { flex: 1 1 auto; min-width: 0; }
+  table.stack tfoot td { flex: none; text-align: right; white-space: nowrap; }
+  .tl-table tfoot th, .tl-table tfoot td { border-top: 0; padding-top: 0; }
+  table.stack tfoot td::before { content: none; }
+}
+@media (max-width: 650px) {
+  table.stack tfoot th[colspan] { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+  table.stack tfoot tr.tl-weeklytotal th, table.stack tfoot tr.tl-weeklytotal td { font-size: 1rem; }
+}

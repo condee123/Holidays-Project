@@ -1,3 +1,7 @@
+# Version 31: totals on the phone
+* On a phone, the "Total still to pay" and "Taken from your wages each week" lines under My requests now fit the screen (label on the left, amount on the right) instead of being cut off.
+* Files: `assets/style.css`, `assets/app.js` (version number), `README.md`; every `.html` only has the `?v=31` stamp. No firestore.rules change.
+
 # Version 30: phone layout
 * **Manage tool / workwear requests** on a phone: each request is now a tidy card (label above each box, full-width price, weeks and date boxes, the company-allowance box, big Save / Order / Decline buttons) instead of squeezed vertical text.
 * Table cells that hold several things (names with links, boxes with notes) now stack label-over-content on phones in every table that turns into cards.
