@@ -525,6 +525,20 @@ table.sheet.ro { min-width: 0; }
   table.stack td:last-child { border-bottom: 0; }
   table.stack td::before { content: attr(data-label); flex: none; max-width: 42%; font-weight: 600; color: var(--muted); text-align: left; }
   table.stack td:not([data-label])::before { content: none; }
+  /* a cell that holds several things (names, links, inputs, notes) is laid out label-over-content,
+     so its parts are never squeezed into narrow side-by-side columns */
+  table.stack td:has(*) { display: block; text-align: left; }
+  table.stack td:has(*)::before { display: block; max-width: none; margin-bottom: 4px; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+  table.stack td:has(*) > small, table.stack td:has(*) > .tl-sub { display: block; margin-top: 3px; }
+  table.stack td input:not([type="checkbox"]), table.stack td select, table.stack td input.cell.num, table.tl-table td input.cell.num { width: 100%; max-width: none; }
+  table.stack td .tl-vat { margin-top: 8px; flex-wrap: wrap; }
+  table.stack td .tl-vat input.cell { flex: 1 1 100%; }
+  table.stack td .tl-vat input.cell { margin-top: 4px; }
+  table.stack td .tl-vat input[type="checkbox"] { flex: none; }
+  table.stack td.tl-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  table.stack td.tl-actions::before { flex: 1 1 100%; }
+  table.stack td.tl-actions button { flex: 1 1 auto; margin: 0; }
+  table.stack td .num, table.stack td.num { text-align: left; }
   table.stack td.empty { display: block; text-align: center; }
   table.stack td button { min-height: 40px; }
 
@@ -803,3 +817,8 @@ tr.tl-weeklytotal th, tr.tl-weeklytotal td { font-size: 1.1rem; color: #bcd6ff; 
 .tl-kind button:focus-visible { outline: 2px solid #93c5fd; outline-offset: -2px; }
 .tl-allow { color: #8fe3b0; font-family: inherit; text-align: left; line-height: 1.35; margin-top: 4px; }
 [hidden] { display: none !important; }
+
+/* Version 30: phone layout. Wide editing tables keep the first column (the name) in view while scrolling sideways */
+@media (max-width: 650px) {
+  table.sheet:not(.stack) th:first-child, table.sheet:not(.stack) td:first-child { position: sticky; left: 0; z-index: 2; background: #0e1730; box-shadow: 2px 0 0 rgba(141, 184, 255, .3); }
+}

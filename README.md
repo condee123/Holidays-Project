@@ -1,3 +1,10 @@
+# Version 30: phone layout
+* **Manage tool / workwear requests** on a phone: each request is now a tidy card (label above each box, full-width price, weeks and date boxes, the company-allowance box, big Save / Order / Decline buttons) instead of squeezed vertical text.
+* Table cells that hold several things (names with links, boxes with notes) now stack label-over-content on phones in every table that turns into cards.
+* The wide Employees editing table keeps the Name column in view while you scroll sideways.
+* Every page was checked at phone width (390px): none scrolls sideways any more.
+* Files: `assets/style.css`, `assets/app.js` (version number), `README.md`; every `.html` only has the `?v=30` stamp. No firestore.rules change.
+
 # Version 29: Tool / Workwear requests
 * The Tool Requests project is now **Tool / Workwear Requests**. A switch at the top of the page changes the form between **Tool request** (unchanged) and **Workwear request**.
 * Workwear form: your name (filled in), Item of workwear, Size, Colour (optional), Website link, Cost with the VAT switch, and Weeks to pay back over.
