@@ -2,6 +2,13 @@
 
 Static site for GitHub Pages + Firebase Authentication + Cloud Firestore. All data comes from `Company_Holiday_Tracker.xlsx` via the one-time setup button on the sign-in page.
 
+## Version 27: far fewer database reads
+* **The rota is now one document** (`settings/rotaAll`) instead of about 365 separate day documents read on every employee page load. It is built automatically the first time an administrator opens a page that needs the rota (open Admin Tools or Approvals once after uploading). **Admin Tools > Rebuild rota summary** refreshes it if the rota days are ever changed. Phones keep the rota and bank holidays for 12 hours.
+* **Planner:** each week now reads only the leave around that week, not every leave entry since the start.
+* **Approvals page:** reads this holiday year's requests, log and calendar entries, not the whole history.
+* **Sign-in page:** the name list is kept for 2 minutes. If a sign-in fails it refreshes the list once and tries again (this matters straight after a password reset).
+* No rules change; the existing `settings` rules already cover `settings/rotaAll`.
+
 ## Version 26: VAT switch on tool prices, weekly total
 * **Tool request form:** a switch says whether the price you typed includes VAT (20%). With it on, the form shows the price without VAT and works out the weekly payback from that, e.g. £120 with VAT over 4 weeks = £100 without VAT = £25 a week. The same "typed with VAT" tick is on each price in Manage requests. Prices are always stored and paid back without VAT. The employee table notes when a price was typed with VAT.
 * **Employee table totals:** under "Total still to pay" there is now always a line "Taken from your wages each week" with the combined weekly amount.

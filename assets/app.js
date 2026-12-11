@@ -45,7 +45,7 @@ async function withRetry(fn, tries = 3) {
 }
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '26';
+const APP_VERSION = '27';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -147,6 +147,7 @@ const ACTIONS = {
   'log-delete': el => deleteLog(el.dataset.id),
   'emp-remove': el => removeEmployee(el.dataset.id),
   'wipe-holidays': wipeHolidays,
+  'rota-rebuild': rebuildRota,
   'save-employees': saveEmployees,
   'sync-names': syncNamesClicked,
   'apply-bh-rules': applyBankHolidayRules,
@@ -177,12 +178,14 @@ const DEFAULT_SETTINGS = {
 // Things that rarely change (company settings, the rota, bank holidays, the name list) are kept on the device for
 // 10 minutes, so most page loads skip those database reads. Admin changes clear the saved copies straight away.
 const MEMO_TTL = 10 * 60 * 1000;
-async function memo(key, fetcher) {
+const LONG_TTL = 12 * 60 * 60 * 1000;   // things that change a few times a year (rota, bank holidays)
+async function memo(key, fetcher, ttl = MEMO_TTL) {
   try {
     const raw = localStorage.getItem('mc:' + key);
-    if (raw) { const o = JSON.parse(raw); if (Date.now() - o.t < MEMO_TTL) return o.v; }
+    if (raw) { const o = JSON.parse(raw); if (Date.now() - o.t < ttl) return o.v; }
   } catch (_) { /* storage unavailable: just fetch */ }
   const v = await fetcher();
+  if (v === null || v === undefined) return v;   // nothing to remember yet
   try { localStorage.setItem('mc:' + key, JSON.stringify({ t: Date.now(), v })); } catch (_) { /* full or blocked: fine */ }
   return v;
 }
@@ -203,14 +206,36 @@ async function getSettings() {
   }
 }
 
+// The whole rota is kept in ONE document (settings/rotaAll) so a page load costs 1 read instead of ~365.
+// It is built automatically the first time an administrator loads a page that needs the rota (or with the button
+// on Admin Tools after the rota has been changed).
+async function buildRotaDoc() {
+  const snap = await db.collection('rotaDays').get();
+  const days = {};
+  snap.docs.forEach(d => { days[d.id] = d.data(); });
+  await db.doc('settings/rotaAll').set({ days, count: snap.size, builtAt: TS() });
+  bustCache();
+  return days;
+}
+
 async function getRota(from, to) {
+  const all = await memo('rotaAll', async () => {
+    const d = await db.doc('settings/rotaAll').get();
+    return d.exists && d.data().days ? d.data().days : null;
+  }, LONG_TTL);
+  const pick = days => { const map = {}; Object.keys(days).forEach(k => { if (k >= from && k <= to) map[k] = days[k]; }); return map; };
+  if (all) return pick(all);
+  // Summary document not built yet: an admin builds it now; everyone else reads the days they need
+  if (window._isAdminSession) {
+    try { return pick(await buildRotaDoc()); } catch (err) { console.warn('Rota summary not built:', err.message); }
+  }
   return memo(`rota:${from}:${to}`, async () => {
     const snap = await db.collection('rotaDays')
       .orderBy(firebase.firestore.FieldPath.documentId()).startAt(from).endAt(to).get();
     const map = {};
     snap.docs.forEach(d => { map[d.id] = d.data(); });
     return map;
-  });
+  }, LONG_TTL);
 }
 
 async function getRotaSafe(set) {
@@ -444,6 +469,7 @@ async function guard(opts = {}) {
 
   if (viewing) db = viewOnly(realDb);
   buildNav(p, emp);
+  window._isAdminSession = realProfile.role === 'admin' && !viewing;
   if (realProfile.role === 'admin') mountViewAs(realDb, viewing);
   if (p.role === 'admin') keepNameListFresh();
   hideLoading();
@@ -581,7 +607,7 @@ function toggleOther() {
   $('nameLabel').textContent = $('who').value === '__other' ? 'Your name or email address' : 'Your login email address';
 }
 
-async function signIn(e) {
+async function signIn(e, retried) {
   e.preventDefault();
   say('message', '');
   const who = loginValue().trim();
@@ -598,6 +624,16 @@ async function signIn(e) {
     if (p.mustChangePassword) { location.href = 'change-password.html'; return; }
     location.href = landingFor(p.role);
   } catch (err) {
+    // The saved name list may be a few minutes old (for example just after a password reset): refresh it once and retry
+    if (!retried && /^auth\/(user-not-found|wrong-password|invalid-credential|invalid-login-credentials)$/.test(err.code || '')) {
+      const before = $('who').options[$('who').selectedIndex];
+      const usedMail = before && before.dataset.mail;
+      const keep = $('who').value;
+      await loadLoginNames(true);
+      $('who').value = keep;
+      const after = $('who').options[$('who').selectedIndex];
+      if ((after && after.dataset.mail) !== usedMail) return signIn(e, true);
+    }
     say('message', err.code === 'auth/too-many-requests' ? 'Too many attempts. Try again later.' : 'Name or password not recognised.', 'error');
   }
 }
@@ -693,13 +729,19 @@ async function pwDismiss(reqId) {
 }
 
 // Public list of names for the sign-in dropdown (loginDirectory holds display names only)
-async function loadLoginNames() {
+async function fetchLoginPeople(fresh) {
+  if (fresh) { try { localStorage.removeItem('mc:loginPeople'); } catch (_) { /* ignore */ } }
+  return memo('loginPeople', async () => {
+    const snap = await db.collection('loginDirectory').get();
+    return snap.docs.map(d => d.data()).filter(x => x.displayName).sort((a, b) => a.displayName.localeCompare(b.displayName));
+  }, 2 * 60 * 1000);   // short: a password reset must reach phones quickly
+}
+
+async function loadLoginNames(fresh) {
   const sel = $('who');
   const other = '<option value="__other">My name isn\u2019t listed / use my email</option>';
   try {
-    const snap = await db.collection('loginDirectory').get();
-    const people = snap.docs.map(d => d.data()).filter(x => x.displayName)
-      .sort((a, b) => a.displayName.localeCompare(b.displayName));
+    const people = await fetchLoginPeople(fresh);
     sel.innerHTML = '<option value="">Select your name…</option>' +
       people.map(x => `<option${x.loginMail ? ` data-mail="${esc(x.loginMail)}"` : x.emailLogin ? ' data-email="1"' : ''}>${esc(x.displayName)}</option>`).join('') + other;
     if (!people.length) {
@@ -1135,9 +1177,9 @@ async function loadQueue() {
     const [rs, es, cs, allReq, allLog, rota] = await Promise.all([
       db.collection('holidayRequests').where('status', '==', 'pending').get(),
       db.collection('employees').get(),
-      db.collection('calendarEntries').get(),
-      db.collection('holidayRequests').get(),
-      db.collection('holidayLog').get(),
+      db.collection('calendarEntries').where('startDate', '>=', set.holidayYearStart).get(),
+      db.collection('holidayRequests').where('startDate', '>=', set.holidayYearStart).get(),
+      db.collection('holidayLog').where('date', '>=', set.holidayYearStart).get(),
       getRotaSafe(set)
     ]);
     const emp = Object.fromEntries(es.docs.map(d => [d.id, normEmp(d.id, d.data())]));
@@ -1492,6 +1534,12 @@ async function commitDeletes(refs, onProgress) {
 
 // Admin Tools: clears all holiday data (used to remove trial data before going live)
 const WIPE_COLLECTIONS = [['holidayRequests', 'holiday requests'], ['holidayLog', 'holiday log entries (sick, unpaid, etc.)'], ['calendarEntries', 'calendar entries'], ['birthdayUse', 'birthday day records']];
+async function rebuildRota() {
+  say('rotaNote', 'Rebuilding…');
+  try { const d = await buildRotaDoc(); say('rotaNote', `Done. ${Object.keys(d).length} rota days saved in one document. Phones pick it up within 12 hours (or at once after logging out and in).`, 'ok'); }
+  catch (err) { say('rotaNote', 'Could not rebuild: ' + (err.code || err.message), 'error'); }
+}
+
 async function wipeHolidays() {
   if ($('wipeConfirm').value.trim() !== 'DELETE') return say('wipeNote', 'Type DELETE in the box first.', 'error');
   if (!confirm('Delete ALL holiday requests, holiday log entries, calendar entries and birthday records?\n\nEmployees, allowances, timesheets and the planner are not touched. This cannot be undone.')) return;
@@ -1767,7 +1815,7 @@ async function initCalendar() {
     const bh = await memo('bankHolidays', async () => {
       const snap = await db.collection('bankHolidays').orderBy(firebase.firestore.FieldPath.documentId()).get();
       return snap.docs.map(d => ({ id: d.id, name: d.data().name }));
-    });
+    }, LONG_TTL);
     $('bhRows').innerHTML = bh.map(d => `<tr><td>${esc(dateGB(d.id))}</td><td>${esc(d.name)}</td></tr>`).join('')
       || '<tr><td colspan="2" class="empty">None loaded.</td></tr>';
   } catch (err) { reportError(err, 'Bank holidays'); }

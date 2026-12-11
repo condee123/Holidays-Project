@@ -132,7 +132,7 @@ async function plLoad() {
     const [roster, rows, cal, rota] = await Promise.all([
       db.doc('settings/planner').get(),
       db.collection('plannerRows').where('weekStart', '==', ws).get(),
-      db.collection('calendarEntries').where('startDate', '<=', end).get(),
+      db.collection('calendarEntries').where('startDate', '>=', addDays(ws, -90)).where('startDate', '<=', end).get(),
       getRota(ws, end).catch(() => ({}))
     ]);
     PL.people = (roster.exists && Array.isArray(roster.data().rows) ? roster.data().rows : [])

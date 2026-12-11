@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=26">
+  <link rel="stylesheet" href="assets/style.css?v=27">
 </head>
 
 <body data-page="tools">
@@ -22,6 +22,17 @@
     <p class="lead">
       Password resets, company shutdown dates, the office TV calendar login, the Test login and one-off updates.
     </p>
+
+    <section class="card" id="rotaCard">
+      <h2>Rota summary</h2>
+      <p class="lead">
+        To keep database reads low, the whole rota is stored as one summary document that every page uses.
+        It is built automatically the first time an administrator opens a page that needs the rota. Press the button
+        only if you have changed the rota days themselves and need the summary refreshed.
+      </p>
+      <button type="button" class="ghost" data-action="rota-rebuild">Rebuild rota summary</button>
+      <p id="rotaNote" class="note" role="status" aria-live="polite"></p>
+    </section>
 
     <section class="card" id="wipeCard">
       <h2>Clear trial holiday data</h2>
@@ -169,8 +180,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=26"></script>
-  <script src="assets/app.js?v=26"></script>
+  <script src="assets/config.js?v=27"></script>
+  <script src="assets/app.js?v=27"></script>
 </body>
 
 </html>
