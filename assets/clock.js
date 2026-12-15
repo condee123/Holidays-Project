@@ -26,6 +26,20 @@ Object.assign(ACTIONS, {
   'tm-add': () => tmAdd()
 });
 
+/* ---------- storing days ----------
+   Firestore does not allow an array inside an array, so each In/Out pair is stored as a small map {i, o}.
+   On the page (and in computeWeek) a pair is still [in, out]. unpackDays also reads the old array form. */
+function packDays(days) {
+  const out = {};
+  Object.keys(days || {}).forEach(k => { const d = days[k]; out[k] = { ...d, p: (d.p || []).map(x => ({ i: (x && x[0]) || '', o: (x && x[1]) || '' })) }; });
+  return out;
+}
+function unpackDays(days) {
+  const out = {};
+  Object.keys(days || {}).forEach(k => { const d = days[k]; out[k] = { ...d, p: (d.p || []).map(x => (Array.isArray(x) ? x : [(x && x.i) || '', (x && x.o) || ''])) }; });
+  return out;
+}
+
 /* ---------- time helpers ---------- */
 
 // "0702", "702", "7:02", "7.02", "7" all mean 07:02 / 07:00. Returns minutes after midnight, or null.
@@ -284,7 +298,7 @@ async function ckLoad() {
     });
     if (snap.exists) {
       const c = snap.data();
-      CK.days = c.days || {}; CK.override = { ...(c.override || {}) }; CK.storedOv = { ...(c.override || {}) };
+      CK.days = unpackDays(c.days); CK.override = { ...(c.override || {}) }; CK.storedOv = { ...(c.override || {}) };
       CK.log = Array.isArray(c.log) ? c.log : []; CK.status = c.status || 'draft'; CK.extraApproved = c.extraApproved === true;
       CK.exists = true;
       // a holiday booked (or cancelled) after the card was saved still flows in on days with no times
@@ -461,8 +475,8 @@ async function ckSave(status, reopen) {
   const ref = db.collection('clockCards').doc(cardId(CK.emp.id, CK.ws));
   const entering = CK.canEnter && CK.status !== 'approved';
   const payload = { updatedAt: TS(), status, calc };
-  if (entering) Object.assign(payload, { days: clean, team: CK.emp.team, employeeName: CK.emp.displayName, enteredBy: CK.me });
-  if (!CK.exists) Object.assign(payload, { employeeId: CK.emp.id, userId: CK.emp.userId || '', weekStart: CK.ws, days: clean, team: CK.emp.team, employeeName: CK.emp.displayName, enteredBy: CK.me });
+  if (entering) Object.assign(payload, { days: packDays(clean), team: CK.emp.team, employeeName: CK.emp.displayName, enteredBy: CK.me });
+  if (!CK.exists) Object.assign(payload, { employeeId: CK.emp.id, userId: CK.emp.userId || '', weekStart: CK.ws, days: packDays(clean), team: CK.emp.team, employeeName: CK.emp.displayName, enteredBy: CK.me });
   if (CK.canApprove) {
     payload.override = CK.override; payload.log = log; payload.extraApproved = CK.extraApproved;
     if (status === 'approved') { payload.approvedBy = CK.me; payload.approvedAt = TS(); }
@@ -507,7 +521,7 @@ async function initClockMonth() {
       let worked = 0, lastEnd = '', provisional = 0;
       const rows = cards.map(c => {
         const t = teamOf(c.team || e.team);
-        const r = computeWeek(t, c.weekStart, c.days || {}, c.extraApproved === true);
+        const r = computeWeek(t, c.weekStart, unpackDays(c.days), c.extraApproved === true);
         let w = 0;
         r.days.forEach(d => { if (d.date >= first && d.date <= last) w += d.ord + d.x2 + d.leave; });
         const ov = c.override && c.override.x1 !== undefined ? c.override.x1 - (c.calc ? c.calc.x1 : r.x1) : 0;   // a manual change counts in the month the week starts

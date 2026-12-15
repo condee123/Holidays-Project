@@ -1,3 +1,7 @@
+# Version 35: fix for saving clock cards
+* **Bug fixed:** saving a clock card failed with "Nested arrays are not supported" because each day's In/Out pairs were stored as an array inside an array, which Firestore does not allow. Pairs are now stored as small maps ({i, o}); the page and the monthly hours still read them the same way, and cards saved in the old form are read too.
+* Files: `assets/clock.js`, `assets/app.js`, `README.md`; every `.html` only has the `?v=35` stamp. No firestore.rules change.
+
 # Version 34: scanner sanity rules and readable highlights
 * **Clock-in rule:** the first time on a day must be within 2 hours of that person's usual start for that weekday (from their team's hours). If not, the box is read again up to three times with different settings. The first re-read that fits is used. If none fits, the reading that came up most often is kept (so if the re-checks give the same time, that is the result) and it is marked as doubtful.
 * **Clock-out rule:** a clock-out must be at least an hour after the clock-in on the same day (this catches 16:00 read as 06:00); it gets the same re-check.
