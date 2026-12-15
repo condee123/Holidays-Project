@@ -1,3 +1,13 @@
+# Version 33: clock cards, tax weeks and scanning
+* **Holiday days flow in:** approved holidays, bank holidays, shutdown and rest days fill the Day type automatically. Days booked (or cancelled) after a card was saved also update, as long as the day has no times typed and the card is not approved. A pending holiday request shows as a note on that day.
+* **Day type defaults to the team's pattern:** days the team does not work (for example Saturday and Sunday for the 5-day week, or a part-time team's day off) default to Rest day. Typing a time on one switches it to Worked. It can always be changed.
+* **Week drop-down with the tax week:** "Week 37 · Mon 7 Dec – Sun 13 Dec 2026". It uses the same week 1 start as the timesheets.
+* **Admin Tools > Tax year start:** choose a tax year and the Monday that week 1 starts on (blank = the week containing 1 April). Stored in `settings/timesheet.week1`, so clock cards and timesheets agree.
+* **Tab order:** Tab and Shift+Tab move straight along the In and Out boxes, day after day.
+* **Scan a clock card (phone camera):** choose the person and week, press Scan or photograph a card. The photo is cropped, the grid lines are removed and each In/Out box is read in the browser (reading engine tesseract.js, downloaded from the jsDelivr CDN the first time, about 10 MB). Times found are filled in, doubtful ones are shaded amber, and the photo stays on screen for checking. Nothing is saved until a person presses Save. Accuracy on the five sample cards was low (see below), so treat it as a typing aid and check every time.
+* No `firestore.rules` change.
+* Files: new `assets/cardscan.js`; changed `assets/clock.js`, `assets/app.js`, `assets/style.css`, `clock-cards.html`, `admin-tools.html`, `README.md`; every other `.html` only has the `?v=33` stamp.
+
 # Version 32: Clock Cards project
 * **New project "Clock Cards"** (home tile 05; Admin Tools is now tile 06). Pages: `clock-cards.html` (enter and approve), `clock-month.html` (monthly hours for office staff), `admin-teams.html` (team hours), engine and pages in `assets/clock.js`.
 * **Entering a card:** choose the person and week, type the times (`0702`, no colon; the cursor moves on). A tick box for No dinner and a "extra clock-outs" tick that shows In 2/Out 2/In 3/Out 3. Paid-days-off are filled in from the Holiday Tracker (approved holidays, bank holidays, shutdown, Team 1/2 rest days) and can be changed.

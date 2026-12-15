@@ -859,3 +859,7 @@ tr.tl-weeklytotal th, tr.tl-weeklytotal td { font-size: 1.1rem; color: #bcd6ff; 
   .ck-table select.cell { min-width: 11em; }
   .ck-table input.ck-t { width: 4.6em; padding: 8px 4px; }
 }
+
+/* version 33: scanned-card review */
+input.ck-t.ck-low { background: #fff3cd; border-color: #d99a00; }
+.ck-pic { display: block; max-width: 100%; max-height: 28rem; margin-top: .5rem; border: 1px solid var(--line, #ccc); border-radius: 4px; }

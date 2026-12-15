@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=32">
+  <link rel="stylesheet" href="assets/style.css?v=33">
 </head>
 
 <body data-page="ck-cards">
@@ -51,8 +51,8 @@
           <select id="ckPerson"></select>
         </div>
         <div>
-          <label for="ckDate">Week containing</label>
-          <input id="ckDate" type="date">
+          <label for="ckWeek">Week (tax week, then dates)</label>
+          <select id="ckWeek"></select>
         </div>
       </div>
       <div class="toolbar">
@@ -61,6 +61,23 @@
         <button type="button" class="ghost" data-action="ck-next">Next week</button>
       </div>
       <label class="check"><input type="checkbox" id="ckExtra"> This card has extra clock-outs (they clocked out during the day and back in again)</label>
+    </section>
+
+    <section class="card">
+      <h2>Scan a clock card</h2>
+      <p class="lead">
+        Choose the employee and the week above, then take a photo of the card (or pick one from the phone). Lay the card
+        flat on a darker surface with the whole card in the picture and good light. The times found are filled in below
+        for you to check; times it is unsure of are marked in amber. Handwritten times are often misread, so always
+        check against the photo.
+      </p>
+      <input id="ckPhoto" type="file" accept="image/*" capture="environment" hidden>
+      <button type="button" data-action="ck-scan">Scan or photograph a card</button>
+      <p id="ckScanNote" class="note" role="status" aria-live="polite"></p>
+      <details id="ckScanBox" hidden open>
+        <summary>The photo</summary>
+        <img id="ckScanPic" class="ck-pic" alt="The scanned clock card">
+      </details>
     </section>
 
     <section class="card">
@@ -80,9 +97,10 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=32"></script>
-  <script src="assets/app.js?v=32"></script>
-  <script src="assets/clock.js?v=32"></script>
+  <script src="assets/config.js?v=33"></script>
+  <script src="assets/app.js?v=33"></script>
+  <script src="assets/cardscan.js?v=33"></script>
+  <script src="assets/clock.js?v=33"></script>
 </body>
 
 </html>

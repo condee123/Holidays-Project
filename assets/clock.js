@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Clock Cards project (version 32)
+   Clock Cards project (version 33)
    - the pay engine (rounding, lunch, standard / 1.5x / 2x hours) - plain functions, no page code
    - clock-cards.html : pick a person and a week, type the times printed on the card, check, approve
    - clock-month.html : monthly hours for office staff (worked, target, hours still owed)
@@ -17,6 +17,8 @@ Object.assign(ACTIONS, {
   'ck-send': () => ckSave('entered'),
   'ck-approve': () => ckSave('approved'),
   'ck-reopen': () => ckSave('entered', true),
+  'ck-scan': () => $('ckPhoto').click(),
+  'tx-save': () => txSave(),
   'ck-open': el => ckOpen(el.dataset.emp, el.dataset.week),
   'ck-clear-ov': el => { delete CK.override[el.dataset.f]; ckRefresh(); },
   'tm-save': el => tmSave(el.dataset.team),
@@ -154,7 +156,7 @@ function computeWeek(team, ws, days, extraApproved) {
 /* ---------- the clock cards page ---------- */
 
 const CK = { emp: null, ws: mondayOf(iso(new Date())), days: {}, extraCols: false, override: {}, extraApproved: false,
-  status: '', log: [], storedOv: {}, dirty: false, canEnter: false, canApprove: false, people: [], set: null, rota: {}, cal: [], auto: {} };
+  status: '', log: [], storedOv: {}, dirty: false, canEnter: false, canApprove: false, people: [], set: null, rota: {}, cal: [], auto: {}, week1: {}, low: {}, note: {} };
 const CK_LV = { '': 'Worked', f: 'Paid day off', a: 'Paid morning off', p: 'Paid afternoon off', x: 'Rest day' };
 const cardId = (empId, ws) => `${empId}_${ws}`;
 
@@ -167,23 +169,33 @@ async function initClockCards() {
   CK.me = (s.emp && s.emp.displayName) || s.p.displayName || 'Someone';
   CK.set = await getSettings();
   await ckTeams();
+  await ckLoadWeek1();
   try {
     const es = await db.collection('employees').get();
     CK.people = es.docs.map(d => normEmp(d.id, d.data())).filter(e => e.hasName).sort(byName);
   } catch (err) { reportError(err, 'Could not load the employees'); return; }
   $('ckPerson').innerHTML = '<option value="">Choose a person…</option>' + CK.people.map(e => `<option value="${esc(e.id)}">${esc(e.displayName)} (${esc(e.team)})</option>`).join('');
   $('ckPerson').onchange = () => ckLoad();
-  $('ckDate').onchange = () => { if ($('ckDate').value) ckGoWeek(mondayOf($('ckDate').value)); };
+  $('ckWeek').onchange = () => { if ($('ckWeek').value) ckGoWeek($('ckWeek').value); };
+  $('ckPhoto').onchange = ckScanPhoto;
   $('ckExtra').onchange = () => { CK.extraCols = $('ckExtra').checked; ckDrawGrid(); };
   $('ckGrid').addEventListener('input', ckOnInput);
   $('ckGrid').addEventListener('change', ckOnInput);
-  $('ckGrid').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); ckFocusNext(ev.target); } });
+  $('ckGrid').addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') { ev.preventDefault(); ckFocusNext(ev.target); }
+    // Tab goes straight along the In and Out boxes, day after day; at either end it carries on to the rest of the page as normal
+    if (ev.key === 'Tab' && ev.target.classList && ev.target.classList.contains('ck-t')) {
+      const all = Array.from($('ckGrid').querySelectorAll('input.ck-t:not(:disabled)'));
+      const i = all.indexOf(ev.target), n = i + (ev.shiftKey ? -1 : 1);
+      if (i >= 0 && all[n]) { ev.preventDefault(); all[n].focus(); all[n].select(); }
+    }
+  });
   $('ckTotals').addEventListener('input', ev => {
     const el = ev.target.closest('[data-ov]');
     if (el) { const v = el.value.trim(); if (v === '') delete CK.override[el.dataset.ov]; else CK.override[el.dataset.ov] = Math.max(0, parseFloat(v) || 0); CK.dirty = true; ckRefresh(true); }
     if (ev.target.id === 'ckExtraOk') { CK.extraApproved = ev.target.checked; CK.dirty = true; ckRefresh(); }
   });
-  $('ckDate').value = CK.ws;
+  ckFillWeeks();
   $('ckWait').hidden = !CK.canApprove;
   if (CK.canApprove) ckWaiting();
   ckDrawGrid();
@@ -202,21 +214,49 @@ async function ckWaiting() {
 
 function ckOpen(empId, week) {
   $('ckPerson').value = empId;
-  CK.ws = week; $('ckDate').value = week;
+  CK.ws = week; ckFillWeeks();
   ckLoad();
   $('ckPerson').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function ckGoWeek(ws) {
-  if (CK.dirty && !confirm('You have changes that are not saved. Leave this week without saving?')) { $('ckDate').value = CK.ws; return; }
-  CK.ws = ws; $('ckDate').value = ws;
+  if (CK.dirty && !confirm('You have changes that are not saved. Leave this week without saving?')) { ckFillWeeks(); return; }
+  CK.ws = ws; ckFillWeeks();
   ckLoad();
+}
+
+/* ---------- tax weeks ---------- */
+
+// Week 1 of a tax year is the week containing 1 April unless an admin has set another start date on the Admin Tools page
+// (stored in settings/timesheet.week1, the same place the timesheet pages use, so the week numbers always agree).
+async function ckLoadWeek1() {
+  try { const sn = await db.doc('settings/timesheet').get(); CK.week1 = (sn.exists && sn.data().week1) || {}; }
+  catch (err) { CK.week1 = {}; }
+}
+const ckWeek1Of = y => CK.week1[y] || mondayOf(`${y}-04-01`);
+function ckTax(ws) {
+  const y = Number(ws.slice(0, 4));
+  const ty = ws >= ckWeek1Of(y) ? y : y - 1;
+  return { taxYear: ty, weekNo: Math.round((parseDate(ws) - parseDate(ckWeek1Of(ty))) / (7 * DAY_MS)) + 1 };
+}
+function ckWeekLabel(ws) {
+  const t = ckTax(ws), a = parseDate(ws), b = parseDate(addDays(ws, 6));
+  const f = (d, y) => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: y ? 'numeric' : undefined });
+  return `Week ${t.weekNo} · ${f(a)} – ${f(b, true)}`;
+}
+// The week drop-down: about a year back to a couple of months ahead, plus whichever week is chosen
+function ckFillWeeks() {
+  const sel = $('ckWeek'), now = mondayOf(iso(new Date()));
+  const list = new Set([CK.ws]);
+  for (let i = -60; i <= 10; i++) list.add(addDays(now, i * 7));
+  sel.innerHTML = [...list].sort().reverse().map(w => `<option value="${w}"${w === CK.ws ? ' selected' : ''}>${esc(ckWeekLabel(w))}${w === now ? ' (this week)' : ''}</option>`).join('');
+  sel.value = CK.ws;
 }
 
 async function ckLoad() {
   const id = $('ckPerson').value;
   CK.emp = CK.people.find(e => e.id === id) || null;
-  CK.days = {}; CK.override = {}; CK.storedOv = {}; CK.log = []; CK.status = ''; CK.extraApproved = false; CK.dirty = false; CK.auto = {};
+  CK.days = {}; CK.override = {}; CK.storedOv = {}; CK.log = []; CK.status = ''; CK.extraApproved = false; CK.dirty = false; CK.auto = {}; CK.low = {}; CK.note = {};
   say('ckNote', '');
   if (!CK.emp) { ckDrawGrid(); return; }
   $('ckLoading').hidden = false;
@@ -235,17 +275,26 @@ async function ckLoad() {
       const works = !!(team.days && team.days[dow]);
       const rest = team.rota && ((CK.emp.team === 'Team 1' && r.team1Off) || (CK.emp.team === 'Team 2' && r.team2Off));
       if (rest && !isWeekend(date)) { CK.auto[date] = { lv: 'x', why: 'Rest day (rota)' }; return; }
-      if (!works) return;
+      if (!works) { CK.auto[date] = { lv: 'x', why: 'Not a working day for this team' }; return; }
       if (r.bankHoliday) { CK.auto[date] = { lv: 'f', why: 'Bank holiday' }; return; }
       if (inShutdown(date, CK.set)) { CK.auto[date] = { lv: 'f', why: 'Company shutdown' }; return; }
       const c = cal.find(x => x.status === 'approved' && x.startDate <= date && x.endDate >= date && !(x.unpaidDates || []).includes(date));
-      if (c) CK.auto[date] = { lv: c.session === 'AM' ? 'a' : c.session === 'PM' ? 'p' : 'f', why: 'Approved holiday' };
+      if (c) { CK.auto[date] = { lv: c.session === 'AM' ? 'a' : c.session === 'PM' ? 'p' : 'f', why: 'Approved holiday' }; return; }
+      if (cal.some(x => x.status === 'pending' && x.startDate <= date && x.endDate >= date)) CK.note[date] = 'Holiday requested, not approved yet';
     });
     if (snap.exists) {
       const c = snap.data();
       CK.days = c.days || {}; CK.override = { ...(c.override || {}) }; CK.storedOv = { ...(c.override || {}) };
       CK.log = Array.isArray(c.log) ? c.log : []; CK.status = c.status || 'draft'; CK.extraApproved = c.extraApproved === true;
       CK.exists = true;
+      // a holiday booked (or cancelled) after the card was saved still flows in on days with no times
+      if (CK.status !== 'approved') weekDates(CK.ws).forEach(date => {
+        const d = CK.days[date], a = CK.auto[date];
+        if (d && !(d.p || []).some(x => x && (x[0] || x[1])) && !d.nd) {
+          const want = a ? a.lv : '';
+          if ((d.lv || '') !== want) { d.lv = want; CK.dirty = true; }
+        }
+      });
     } else CK.exists = false;
     CK.extraCols = Object.values(CK.days).some(d => d.p && d.p.slice(1).some(p => p && (p[0] || p[1])));
     $('ckExtra').checked = CK.extraCols;
@@ -267,11 +316,11 @@ function ckDrawGrid() {
     weekDates(CK.ws).map(date => {
       const d = CK.days[date] || {};
       const lv = d.lv !== undefined && d.lv !== null ? d.lv : (CK.auto[date] ? CK.auto[date].lv : '');
-      const why = CK.auto[date] ? `<small class="tl-sub">${esc(CK.auto[date].why)}</small>` : '';
+      const why = CK.auto[date] ? `<small class="tl-sub">${esc(CK.auto[date].why)}</small>` : CK.note[date] ? `<small class="tl-sub">${esc(CK.note[date])}</small>` : '';
       const p = d.p || [];
       const cells = Array.from({ length: pairs }, (_, i) => {
         const a = (p[i] && p[i][0]) || '', b = (p[i] && p[i][1]) || '';
-        const inp = (k, v) => `<td data-label="${k === 0 ? 'In' : 'Out'}${pairs > 1 ? ' ' + (i + 1) : ''}"><input class="ck-t" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="0000" data-date="${date}" data-pair="${i}" data-k="${k}" value="${esc(v)}"${locked ? ' disabled' : ''} aria-label="${esc(dayName(date))} ${k === 0 ? 'clock in' : 'clock out'}${pairs > 1 ? ' ' + (i + 1) : ''}"></td>`;
+        const inp = (k, v) => `<td data-label="${k === 0 ? 'In' : 'Out'}${pairs > 1 ? ' ' + (i + 1) : ''}"><input class="ck-t${CK.low[date + "|" + i + "|" + k] ? " ck-low" : ""}" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="0000" data-date="${date}" data-pair="${i}" data-k="${k}" value="${esc(v)}"${locked ? ' disabled' : ''} aria-label="${esc(dayName(date))} ${k === 0 ? 'clock in' : 'clock out'}${pairs > 1 ? ' ' + (i + 1) : ''}"></td>`;
         return inp(0, a) + inp(1, b);
       }).join('');
       return `<tr data-row="${date}"><td data-label="Day"><b>${esc(dayName(date))}</b><small class="tl-sub">${esc(shortDate(date))}</small>${why}</td>
@@ -309,6 +358,9 @@ function ckOnInput(ev) {
     while (d.p.length <= i) d.p.push(['', '']);
     if (!d.p[i]) d.p[i] = ['', ''];
     d.p[i][k] = el.value.trim();
+    delete CK.low[date + '|' + i + '|' + k]; el.classList.remove('ck-low');
+    // times typed on a day that defaulted to Rest day: it was worked after all
+    if (el.value.trim() && d.lv === undefined && CK.auto[date] && CK.auto[date].lv === 'x') { d.lv = ''; const sl = $('ckGrid').querySelector(`select[data-date="${date}"]`); if (sl) sl.value = ''; }
     // four digits typed: tidy the box (07:02) and jump to the next one
     if (ev.type === 'input' && /^\d{4}$/.test(el.value.trim()) && parseT(el.value) !== null) { el.value = normT(el.value); d.p[i][k] = el.value; ckFocusNext(el); }
   } else if ('lv' in el.dataset) d.lv = el.value;
@@ -583,3 +635,116 @@ async function tmAdd() {
     await tmDraw();
   } catch (err) { say('tmNote', 'Could not add the team: ' + (err.code || err.message), 'error'); reportError(err, 'Adding a team'); }
 }
+
+/* ---------- scan a clock card with the phone camera (version 33) ---------- */
+
+const OCR_CDN = 'https://cdn.jsdelivr.net/npm/tesseract.js@7/dist/tesseract.min.js';
+let _ocrWorker = null;
+
+function loadScript(src) {
+  return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Could not load ' + src)); document.head.appendChild(s); });
+}
+
+// The reading engine is downloaded the first time it is needed (about 10 MB, then kept by the browser)
+async function ckOcrWorker() {
+  if (_ocrWorker) return _ocrWorker;
+  if (!window.Tesseract) await loadScript(OCR_CDN);
+  _ocrWorker = await window.Tesseract.createWorker('eng', 1);
+  await _ocrWorker.setParameters({ tessedit_char_whitelist: '0123456789:.', tessedit_pageseg_mode: '7' });
+  return _ocrWorker;
+}
+
+// photo file -> greyscale pixels, 1200 px wide, upright
+async function ckPhotoPixels(file) {
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch (e) { bmp = await createImageBitmap(file); }
+  const W = CardScan.WIDTH, H = Math.round(bmp.height * W / bmp.width);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  cx.drawImage(bmp, 0, 0, W, H);
+  const rgba = cx.getImageData(0, 0, W, H).data, gray = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) gray[i] = (rgba[i * 4] * 0.299 + rgba[i * 4 + 1] * 0.587 + rgba[i * 4 + 2] * 0.114) | 0;
+  return { gray, width: W, height: H };
+}
+
+async function ckOcrCell(img) {
+  const w = await ckOcrWorker();
+  const cv = document.createElement('canvas'), k = 2;
+  cv.width = img.width * k; cv.height = img.height * k;
+  const small = document.createElement('canvas'); small.width = img.width; small.height = img.height;
+  const sc = small.getContext('2d'), id = sc.createImageData(img.width, img.height);
+  for (let i = 0; i < img.data.length; i++) { id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = img.data[i]; id.data[i * 4 + 3] = 255; }
+  sc.putImageData(id, 0, 0);
+  cv.getContext('2d').drawImage(small, 0, 0, cv.width, cv.height);
+  const r = await w.recognize(cv);
+  return { text: r.data.text, confidence: r.data.confidence };
+}
+
+async function ckScanPhoto() {
+  const input = $('ckPhoto'), file = input.files && input.files[0];
+  input.value = '';
+  if (!file) return;
+  if (!CK.emp) return say('ckScanNote', 'Choose the employee and the week first, then scan their card.', 'error');
+  if (!CK.canEnter || CK.status === 'approved') return say('ckScanNote', 'This card is locked, so the times cannot be changed.', 'error');
+  const had = Object.values(CK.days).some(d => (d.p || []).some(x => x && (x[0] || x[1])));
+  if (had && !confirm('This week already has times typed in. Replace the days found on the photo?')) return;
+  $('ckScanPic').src = URL.createObjectURL(file);
+  $('ckScanBox').hidden = false;
+  say('ckScanNote', 'Reading the photo… the first scan downloads the reading engine, so it can take a minute.', '');
+  try {
+    const px = await ckPhotoPixels(file);
+    const res = await CardScan.scanCard(px, ckOcrCell, (n, t) => say('ckScanNote', `Reading the times… ${n} of ${t}`, ''));
+    if (!res.ok) return say('ckScanNote', res.reason, 'error');
+    const dates = weekDates(CK.ws);
+    let filled = 0, doubtful = 0;
+    res.rows.forEach((row, i) => {
+      if (!row.times.length) return;
+      const date = dates[i], d = CK.days[date] || (CK.days[date] = { p: [], nd: false });
+      d.p = [];
+      row.times.slice(0, 6).forEach((t, n) => {
+        const pi = Math.floor(n / 2), k = n % 2;
+        if (!d.p[pi]) d.p[pi] = ['', ''];
+        d.p[pi][k] = t; filled++;
+        if ((row.conf[n] || 0) < 70) { CK.low[date + '|' + pi + '|' + k] = true; doubtful++; }
+      });
+      if (row.times.length > 2) { CK.extraCols = true; $('ckExtra').checked = true; }
+      if (CK.auto[date] && CK.auto[date].lv === 'x' && d.lv === undefined) d.lv = '';
+    });
+    CK.dirty = true;
+    ckDrawGrid();
+    say('ckScanNote', filled
+      ? `Found ${filled} time${filled === 1 ? '' : 's'}. ${doubtful ? doubtful + ' marked in amber are doubtful. ' : ''}Check every time against the photo below before saving, and fill in any that were missed.`
+      : 'No times could be read from that photo. Try again with the whole card flat, in good light, or type the times in.', filled ? 'ok' : 'error');
+  } catch (err) { say('ckScanNote', 'Could not read the photo: ' + (err.message || err), 'error'); reportError(err, 'Scanning the clock card'); }
+}
+
+/* ---------- tax year start (Admin Tools page) ---------- */
+
+function txYears() { const y = new Date().getFullYear(); return [y - 1, y, y + 1]; }
+
+async function initTaxCard() {
+  const sel = $('txYear'); if (!sel) return;
+  await ckLoadWeek1();
+  const now = ckTax(mondayOf(iso(new Date()))).taxYear;
+  sel.innerHTML = [now - 1, now, now + 1].map(y => `<option value="${y}"${y === now ? ' selected' : ''}>${y}/${String(y + 1).slice(2)}</option>`).join('');
+  sel.onchange = txShow;
+  txShow();
+}
+function txShow() {
+  const y = Number($('txYear').value), set = CK.week1[y] || '';
+  $('txDate').value = set;
+  $('txHint').textContent = `Leave blank to use the week containing 1 April (week 1 starts ${dateGB(mondayOf(`${y}-04-01`))}). Week 1 is currently ${dateGB(ckWeek1Of(y))}.`;
+}
+async function txSave() {
+  const y = Number($('txYear').value), v = $('txDate').value;
+  if (v && parseDate(v).getDay() !== 1 && !confirm('That date is not a Monday. Weeks run Monday to Sunday, so use the Monday that starts week 1?')) return;
+  try {
+    const week1 = { ...CK.week1 };
+    if (v) week1[y] = v; else delete week1[y];
+    await db.doc('settings/timesheet').set({ week1, updatedAt: TS() }, { merge: true });
+    CK.week1 = week1; txShow();
+    say('txNote', 'Saved. Tax week numbers on the clock cards and timesheets now use this start date.', 'ok');
+  } catch (err) { say('txNote', 'Could not save: ' + (err.code || err.message), 'error'); reportError(err, 'Saving the tax year start'); }
+}
+{ const prev = INIT['ad-tools']; INIT['ad-tools'] = async () => { await prev(); await initTaxCard(); }; }

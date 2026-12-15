@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=32">
+  <link rel="stylesheet" href="assets/style.css?v=33">
 </head>
 
 <body data-page="ad-tools">
@@ -97,6 +97,27 @@
     </section>
 
     <section class="card">
+      <h2>Tax year start</h2>
+      <p class="lead">
+        The tax week number shown next to each week on the clock cards (and used on the timesheets) counts from week 1.
+        Week 1 is the Monday-to-Sunday week that contains 1 April, unless you set a different Monday here.
+      </p>
+      <div class="form-grid">
+        <div>
+          <label for="txYear">Tax year</label>
+          <select id="txYear"></select>
+        </div>
+        <div>
+          <label for="txDate">Week 1 starts on (a Monday)</label>
+          <input id="txDate" type="date">
+        </div>
+      </div>
+      <p id="txHint" class="note"></p>
+      <button type="button" data-action="tx-save">Save tax year start</button>
+      <p id="txNote" class="note" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card">
       <h2>Office TV calendar login</h2>
       <p class="lead">
         A read-only login called <b>Calendar</b> (password 000000) that shows only the calendar page,
@@ -180,8 +201,9 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=32"></script>
-  <script src="assets/app.js?v=32"></script>
+  <script src="assets/config.js?v=33"></script>
+  <script src="assets/app.js?v=33"></script>
+  <script src="assets/clock.js?v=33"></script>
 </body>
 
 </html>
