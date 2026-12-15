@@ -1,3 +1,8 @@
+# Version 36: Team 1 / Team 2 rest days over the shutdown and bank holidays
+* On the clock cards, a Team 1 or Team 2 person's rota day off (Monday or Friday) is now a **Rest day** even when it falls in the Christmas shutdown or on a bank holiday, so they are paid their standard 40 hours, not 50. Previously the rota only held 2027, so for December 2026 the day off was unknown and every day showed as a paid day off.
+* Dates with no rota entry are worked out from the same fortnightly pattern as the 2027 rota (week of 4 Jan 2027: Team 2 off Monday, Team 1 off Friday; swapping each week), going backwards in time. For Christmas 2026: Team 2 is off Mon 21 Dec and Mon 28 Dec is Team 1's; Team 1 is off Fri 25 Dec and Team 2 Fri 1 Jan.
+* Files: `assets/clock.js`, `assets/app.js`, `README.md`; every `.html` only has the `?v=36` stamp. No firestore.rules change.
+
 # Version 35: fix for saving clock cards
 * **Bug fixed:** saving a clock card failed with "Nested arrays are not supported" because each day's In/Out pairs were stored as an array inside an array, which Firestore does not allow. Pairs are now stored as small maps ({i, o}); the page and the monthly hours still read them the same way, and cards saved in the old form are read too.
 * Files: `assets/clock.js`, `assets/app.js`, `README.md`; every `.html` only has the `?v=35` stamp. No firestore.rules change.

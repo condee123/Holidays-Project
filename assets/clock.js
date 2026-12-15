@@ -267,6 +267,21 @@ function ckFillWeeks() {
   sel.value = CK.ws;
 }
 
+// Is this a rota rest day for Team 1 / Team 2? The rota data only exists from 2027, so earlier dates (the Christmas 2026 shutdown)
+// are worked out from the same two-week pattern: each team has one of Monday / Friday off every week, swapping each fortnight.
+// Week commencing 4 Jan 2027: Team 2 off Monday, Team 1 off Friday; the following week the other way round.
+function ckRotaOff(teamName, date, r) {
+  if (r && (r.team1Off !== undefined || r.team2Off !== undefined)) return teamName === 'Team 1' ? !!r.team1Off : teamName === 'Team 2' ? !!r.team2Off : false;
+  if (teamName !== 'Team 1' && teamName !== 'Team 2') return false;
+  const dow = dowOf(date);
+  if (dow !== 1 && dow !== 5) return false;
+  const weeks = Math.round((parseDate(mondayOf(date)) - parseDate('2027-01-04')) / (7 * DAY_MS));
+  const even = ((weeks % 2) + 2) % 2 === 0;
+  // even weeks: Team 2 has Monday off, Team 1 has Friday off; odd weeks: Team 1 Monday, Team 2 Friday
+  const monOff = even ? 'Team 2' : 'Team 1', friOff = even ? 'Team 1' : 'Team 2';
+  return dow === 1 ? teamName === monOff : teamName === friOff;
+}
+
 async function ckLoad() {
   const id = $('ckPerson').value;
   CK.emp = CK.people.find(e => e.id === id) || null;
@@ -287,7 +302,7 @@ async function ckLoad() {
     weekDates(CK.ws).forEach(date => {
       const dow = dowOf(date), r = rota[date] || {};
       const works = !!(team.days && team.days[dow]);
-      const rest = team.rota && ((CK.emp.team === 'Team 1' && r.team1Off) || (CK.emp.team === 'Team 2' && r.team2Off));
+      const rest = team.rota && ckRotaOff(CK.emp.team, date, rota[date]);
       if (rest && !isWeekend(date)) { CK.auto[date] = { lv: 'x', why: 'Rest day (rota)' }; return; }
       if (!works) { CK.auto[date] = { lv: 'x', why: 'Not a working day for this team' }; return; }
       if (r.bankHoliday) { CK.auto[date] = { lv: 'f', why: 'Bank holiday' }; return; }
