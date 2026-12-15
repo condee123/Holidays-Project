@@ -34,6 +34,11 @@ service cloud.firestore {
       return isTsEditor() || (isAdmin() && get(profilePath(me())).data.get('timesheetEdit', true) == true);
     }
 
+    // Clock cards: people an administrator has ticked to enter the times (profiles.clockEntry) or approve the hours (profiles.clockApprove)
+    function isClockEntry() { return isStaff() && get(profilePath(me())).data.get('clockEntry', false) == true; }
+    function isClockApprover() { return isStaff() && get(profilePath(me())).data.get('clockApprove', false) == true; }
+    function isClockStaff() { return isAdmin() || isClockEntry() || isClockApprover(); }
+
     function employeeDoc(id) { return get(/databases/$(database)/documents/employees/$(id)).data; }
 
     // profiles/{uid}
@@ -67,7 +72,7 @@ service cloud.firestore {
 
     // employees/{id}: own record readable; admins manage all
     match /employees/{id} {
-      allow read: if signedIn() && (resource.data.userId == me() || isAdmin() || isTsEditor());
+      allow read: if signedIn() && (resource.data.userId == me() || isAdmin() || isTsEditor() || isClockStaff());
       allow write: if isAdmin();
     }
 
@@ -187,6 +192,21 @@ service cloud.firestore {
              'kind', 'size', 'colour', 'cost', 'weeks', 'requestedCost', 'requestedWeeks', 'enteredWithVat', 'enteredAmount', 'status', 'createdAt', 'createdAtISO']);
       allow update: if isToolAdmin();
       allow delete: if isToolAdmin() || (isStaff() && resource.data.userId == me() && resource.data.status == 'submitted');
+    }
+
+    // clockCards/{employeeId_weekStart}: one per person per week.
+    // Entering people save the times (not overrides or approval); approvers change status, overrides and the log; admins can do everything.
+    match /clockCards/{id} {
+      allow read: if signedIn() && (resource.data.userId == me() || isClockStaff());
+      allow create: if isAdmin() || (isClockEntry() && isClockApprover())
+        || (isClockEntry() && request.resource.data.status in ['draft', 'entered']
+            && !request.resource.data.keys().hasAny(['override', 'log', 'approvedBy', 'approvedAt', 'extraApproved']));
+      allow update: if isAdmin() || (isClockEntry() && isClockApprover())
+        || (isClockEntry() && resource.data.status != 'approved' && request.resource.data.status in ['draft', 'entered']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['days', 'status', 'calc', 'team', 'employeeName', 'enteredBy', 'updatedAt']))
+        || (isClockApprover()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'calc', 'override', 'log', 'extraApproved', 'approvedBy', 'approvedAt', 'updatedAt']));
+      allow delete: if isAdmin();
     }
 
     // passwordRequests/{normalised name}: "I forgot my password" requests from the sign-in page.

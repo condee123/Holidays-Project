@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en-GB">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clock cards</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="assets/style.css?v=32">
+</head>
+
+<body data-page="ck-cards">
+  <header class="topbar">
+    <a class="brand" href="home.html">Clock Cards</a>
+    <nav id="nav" aria-label="Main"></nav>
+  </header>
+
+  <main>
+    <h1>Clock cards</h1>
+    <p class="lead">
+      Choose a person and the week, then type the times printed on their clock card. Type four digits with no colon
+      (0702) and the cursor moves on by itself. Clock-in times are rounded up and clock-out times are rounded down to
+      the next 15 minutes, and 30 minutes is taken off for lunch unless No dinner is ticked.
+    </p>
+
+    <section class="card" id="ckWait" hidden>
+      <h2>Waiting for approval</h2>
+      <div class="table-wrap">
+        <table class="stack">
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Week</th>
+              <th scope="col">Hours (1x / 1.5x / 2x)</th>
+              <th scope="col"><span class="sr">Open</span></th>
+            </tr>
+          </thead>
+          <tbody id="ckWaitRows">
+            <tr><td colspan="4" class="empty">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="form-grid">
+        <div>
+          <label for="ckPerson">Employee</label>
+          <select id="ckPerson"></select>
+        </div>
+        <div>
+          <label for="ckDate">Week containing</label>
+          <input id="ckDate" type="date">
+        </div>
+      </div>
+      <div class="toolbar">
+        <button type="button" class="ghost" data-action="ck-prev">Previous week</button>
+        <button type="button" class="ghost" data-action="ck-this">This week</button>
+        <button type="button" class="ghost" data-action="ck-next">Next week</button>
+      </div>
+      <label class="check"><input type="checkbox" id="ckExtra"> This card has extra clock-outs (they clocked out during the day and back in again)</label>
+    </section>
+
+    <section class="card">
+      <h2 id="ckHead"></h2>
+      <p id="ckLoading" class="note" hidden>Loading…</p>
+      <div id="ckGrid" class="table-wrap"><p class="empty">Choose a person to start.</p></div>
+    </section>
+
+    <section class="card" id="ckResult" hidden>
+      <h2>Hours to be paid</h2>
+      <div id="ckTotals"></div>
+      <p id="ckNote" class="note" role="status" aria-live="polite"></p>
+      <div class="toolbar" id="ckButtons"></div>
+    </section>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="assets/config.js?v=32"></script>
+  <script src="assets/app.js?v=32"></script>
+  <script src="assets/clock.js?v=32"></script>
+</body>
+
+</html>

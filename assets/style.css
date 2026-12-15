@@ -837,3 +837,25 @@ tr.tl-weeklytotal th, tr.tl-weeklytotal td { font-size: 1.1rem; color: #bcd6ff; 
   table.stack tfoot th[colspan] { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
   table.stack tfoot tr.tl-weeklytotal th, table.stack tfoot tr.tl-weeklytotal td { font-size: 1rem; }
 }
+
+/* ---------- Clock cards (version 32) ---------- */
+.ck-red { color: #ff7b7b; font-weight: 700; }
+.ck-log { margin: 6px 0 0; padding-left: 18px; font-size: .9rem; line-height: 1.5; }
+.ck-table { width: 100%; }
+.ck-table input.ck-t { width: 5.2em; text-align: center; font-family: 'JetBrains Mono', monospace; padding: 8px 6px; }
+.ck-table td { vertical-align: top; }
+.ck-table input[type="checkbox"], #ckExtra, #ckExtraOk { width: 22px; height: 22px; }
+.tile.warn .value { color: #ffb86b; }
+@media (max-width: 650px) {
+  /* each day is a small card: In and Out side by side, everything else full width */
+  table.ck-table.stack tr { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
+  table.ck-table.stack td { grid-column: 1 / -1; }
+  table.ck-table.stack td:has(input.ck-t) { grid-column: auto; display: block; border-bottom: 0; }
+  table.ck-table.stack td:has(input.ck-t) input { width: 100%; font-size: 20px; letter-spacing: .08em; text-align: left; }
+  table.ck-table.stack td.chk { display: flex; align-items: center; justify-content: space-between; text-align: left; }
+  table.ck-table.stack td.chk::before { margin: 0; text-transform: none; letter-spacing: 0; font-size: .95rem; }
+}
+@media (min-width: 651px) {
+  .ck-table select.cell { min-width: 11em; }
+  .ck-table input.ck-t { width: 4.6em; padding: 8px 4px; }
+}

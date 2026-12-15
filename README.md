@@ -1,3 +1,14 @@
+# Version 32: Clock Cards project
+* **New project "Clock Cards"** (home tile 05; Admin Tools is now tile 06). Pages: `clock-cards.html` (enter and approve), `clock-month.html` (monthly hours for office staff), `admin-teams.html` (team hours), engine and pages in `assets/clock.js`.
+* **Entering a card:** choose the person and week, type the times (`0702`, no colon; the cursor moves on). A tick box for No dinner and a "extra clock-outs" tick that shows In 2/Out 2/In 3/Out 3. Paid-days-off are filled in from the Holiday Tracker (approved holidays, bank holidays, shutdown, Team 1/2 rest days) and can be changed.
+* **Rules:** clock-in rounds up, clock-out rounds down to 15 minutes. 30 min lunch off unless No dinner. 1x until the team's weekly standard hours are done (paid days off and Saturday count), then 1.5x. Sunday and the hours after midnight (until 7am) are 2x. Office Staff and Design Team have no overtime rate; Design Team extra hours show an approval box and are only paid at 1x if approved.
+* **Overrides:** approvers can type over the 1x / 1.5x / 2x hours. Changes are logged in red and a warning shows if the override total is more than the calculated total.
+* **Two nominations** on the Permissions page: who enters clock cards, and who approves them (administrators can do both).
+* **Teams:** new teams Office Staff and Design Team (all five-day teams use the 5-day holiday allowance). Admin Tools > Teams and hours holds each team's days, hours, weekly or monthly pay and overtime on/off, and can add a new team (for example a 25-hour part-time team).
+* **Office staff** see "Monthly hours" (worked, target, hours still owed) on their own account.
+* **firestore.rules changed:** publish them (new `clockCards` rules, clockEntry / clockApprove permissions, employees readable by clock staff).
+* Files: new `clock-cards.html`, `clock-month.html`, `admin-teams.html`, `assets/clock.js`; changed `admin-permissions.html`, `assets/app.js`, `assets/timesheet.js`, `assets/permissions.js`, `assets/style.css`, `firestore.rules`, `README.md`; every other `.html` only has the `?v=32` stamp.
+
 # Version 31: totals on the phone
 * On a phone, the "Total still to pay" and "Taken from your wages each week" lines under My requests now fit the screen (label on the left, amount on the right) instead of being cut off.
 * Files: `assets/style.css`, `assets/app.js` (version number), `README.md`; every `.html` only has the `?v=31` stamp. No firestore.rules change.

@@ -141,6 +141,8 @@ async function initHome() {
   const admin = s.p.role === 'admin';
   const reviewer = admin || s.p.timesheetEditor === true;
   const timesheetAllowed = reviewer || !!(s.emp && s.emp.timesheetRequired);
+  const clockStaff = admin || s.p.clockEntry === true || s.p.clockApprove === true;
+  const clockOwn = !clockStaff && !!(s.emp && s.emp.team === 'Office Staff');
   const plannerLevel = admin ? 'edit' : (s.p.plannerAccess || 'none');
   const plannerAllowed = plannerLevel === 'view' || plannerLevel === 'edit';
   $('hello').textContent = 'Hello, ' + ((s.emp && s.emp.displayName) || s.p.displayName || '');
@@ -163,8 +165,10 @@ async function initHome() {
       plannerAllowed, 'You do not have access to the planner.', 'statPl') +
     tile('04', 'TOOLS', 'tools.html', 'Tool / Workwear Requests',
       'Ask for a tool you need and see how much is left to pay off.', true, '', 'statTl') +
-    (admin ? tile('05', 'ADMIN', 'admin-tools.html', 'Admin Tools',
-      'Password resets, who is an administrator, timesheet and tool request permissions, shutdown dates and trial data.', true, '', 'statAd') : '');
+    (clockStaff || clockOwn ? tile('05', 'CLOCK CARDS', clockStaff ? 'clock-cards.html' : 'clock-month.html', 'Clock Cards',
+      clockStaff ? 'Enter the times from the clock cards, check the hours and approve them for pay.' : 'See how many hours you have worked this month and how many are still owed.', true, '', 'statCk') : '') +
+    (admin ? tile('06', 'ADMIN', 'admin-tools.html', 'Admin Tools',
+      'Password resets, permissions, team hours, shutdown dates and trial data.', true, '', 'statAd') : '');
 
   // The numbers on each tile load afterwards; a tile works without them if one cannot be loaded
   const stat = (id, num, label, extra) => { const el = $(id); if (el) el.innerHTML = `<b>${esc(num)}</b><span>${esc(label)}</span>${extra || ''}`; };

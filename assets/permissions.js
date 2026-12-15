@@ -10,7 +10,7 @@ async function initPermissions() {
   if (!s) return;
   window._me = s.user.uid;
   bindEditorRows();
-  await Promise.all([renderAdmins(), renderEditors(), renderGuests(), renderToolManagers()]);
+  await Promise.all([renderAdmins(), renderEditors(), renderGuests(), renderToolManagers(), renderClockPeople('clockEntry', 'ckeRows', 'ckeNote', 'enter clock cards'), renderClockPeople('clockApprove', 'ckaRows', 'ckaNote', 'approve clock cards')]);
 }
 
 async function renderAdmins() {
@@ -34,11 +34,36 @@ async function renderAdmins() {
       try {
         await db.collection('profiles').doc(el.dataset.adm).update({ role });
         say('admNote', `${el.dataset.name} is now ${role === 'admin' ? 'an administrator' : 'an employee'}.`, 'ok');
-        await Promise.all([renderAdmins(), renderEditors(), renderGuests(), renderToolManagers()]);
+        await Promise.all([renderAdmins(), renderEditors(), renderGuests(), renderToolManagers(), renderClockPeople('clockEntry', 'ckeRows', 'ckeNote', 'enter clock cards'), renderClockPeople('clockApprove', 'ckaRows', 'ckaNote', 'approve clock cards')]);
       } catch (err) { el.checked = !el.checked; say('admNote', 'Could not save: ' + (err.code || err.message), 'error'); reportError(err, 'Changing role'); }
     };
   } catch (err) {
     $('admRows').innerHTML = `<tr><td colspan="3" class="note--error">Could not load the list: ${esc(err.code || err.message)}</td></tr>`;
     reportError(err, 'Administrators');
+  }
+}
+
+// Clock cards: one tick per person for entering the times, and a separate one for approving them
+async function renderClockPeople(flag, rowsId, noteId, what) {
+  try {
+    const [es, ps] = await Promise.all([db.collection('employees').get(), db.collection('profiles').get()]);
+    const prof = {}; ps.docs.forEach(d => { prof[d.id] = d.data(); });
+    const people = es.docs.map(d => ({ id: d.id, ...d.data() })).filter(e => e.userId && prof[e.userId] && !prof[e.userId].dataUid)
+      .sort((a, b) => String(a.displayName).localeCompare(String(b.displayName)));
+    $(rowsId).innerHTML = people.map(e => {
+      const isAdmin = prof[e.userId].role === 'admin';
+      return `<tr><td data-label="Name"><b>${esc(e.displayName)}</b></td><td data-label="Team">${esc(e.team || '')}</td>
+        <td class="chk" data-label="Can ${esc(what)}"><input type="checkbox" data-flag="${flag}" data-uid="${esc(e.userId)}"${isAdmin || prof[e.userId][flag] ? ' checked' : ''}${isAdmin ? ' disabled' : ''} aria-label="${esc(e.displayName)} can ${esc(what)}"></td>
+        <td data-label="">${isAdmin ? '<small>Administrators always can</small>' : ''}</td></tr>`;
+    }).join('') || '<tr><td colspan="4" class="empty">No employees found.</td></tr>';
+    $(rowsId).onchange = async ev => {
+      const el = ev.target.closest('[data-flag]');
+      if (!el) return;
+      try { await db.collection('profiles').doc(el.dataset.uid).update({ [el.dataset.flag]: el.checked }); say(noteId, 'Saved.', 'ok'); }
+      catch (err) { el.checked = !el.checked; say(noteId, 'Could not save: ' + (err.code || err.message), 'error'); }
+    };
+  } catch (err) {
+    $(rowsId).innerHTML = `<tr><td colspan="4" class="note--error">Could not load the list: ${esc(err.code || err.message)}</td></tr>`;
+    reportError(err, 'Clock card permissions');
   }
 }

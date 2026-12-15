@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en-GB">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monthly hours</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="assets/style.css?v=32">
+</head>
+
+<body data-page="ck-month">
+  <header class="topbar">
+    <a class="brand" href="home.html">Clock Cards</a>
+    <nav id="nav" aria-label="Main"></nav>
+  </header>
+
+  <main>
+    <h1>Monthly hours</h1>
+    <p class="lead">
+      For staff who are paid monthly. The hours from the clock cards are added up from the 1st to the last day of the
+      month and compared with the hours that should have been worked, including paid days off and bank holidays.
+    </p>
+
+    <section class="card">
+      <div class="form-grid">
+        <div id="mPersonBox">
+          <label for="mPerson">Employee</label>
+          <select id="mPerson"></select>
+        </div>
+        <div>
+          <label for="mMonth">Month</label>
+          <input id="mMonth" type="month">
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div id="mBody"><p class="empty">Loading…</p></div>
+    </section>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="assets/config.js?v=32"></script>
+  <script src="assets/app.js?v=32"></script>
+  <script src="assets/clock.js?v=32"></script>
+</body>
+
+</html>

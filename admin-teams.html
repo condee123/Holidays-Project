@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en-GB">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Teams and hours</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="assets/style.css?v=32">
+</head>
+
+<body data-page="ad-teams">
+  <header class="topbar">
+    <a class="brand" href="home.html">Admin Tools</a>
+    <nav id="nav" aria-label="Main"></nav>
+  </header>
+
+  <main>
+    <h1>Teams and hours</h1>
+    <p class="lead">
+      The standard working hours for each team. Clock cards use these to work out when overtime starts and what a paid
+      day off is worth. Add a new team here, then choose it for the employee on the Employees page in the Holiday Tracker.
+    </p>
+
+    <section class="card">
+      <h2>Add a team</h2>
+      <div class="toolbar">
+        <input id="tmName" maxlength="40" placeholder="Team name, for example Part-time Sarah" aria-label="New team name">
+        <button type="button" data-action="tm-add">Add team</button>
+      </div>
+      <p id="tmNote" class="note" role="status" aria-live="polite"></p>
+    </section>
+
+    <div id="tmList"><p class="empty">Loading…</p></div>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="assets/config.js?v=32"></script>
+  <script src="assets/app.js?v=32"></script>
+  <script src="assets/clock.js?v=32"></script>
+</body>
+
+</html>

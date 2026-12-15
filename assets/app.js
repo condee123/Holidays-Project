@@ -45,7 +45,7 @@ async function withRetry(fn, tries = 3) {
 }
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '31';
+const APP_VERSION = '32';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -172,7 +172,7 @@ const DEFAULT_SETTINGS = {
   team1Accrual: 3, team2Accrual: 4,
   bankHolidayRule: 1,   // 2 = bank holidays come off the allowance on working days, no days in lieu
   leaveTypes: ['Annual Leave', 'Sick Leave', 'Public Holiday', 'Unpaid', 'Other'],
-  teams: ['5-Day Week', 'Team 1', 'Team 2']
+  teams: ['5-Day Week', 'Office Staff', 'Design Team', 'Team 1', 'Team 2']
 };
 
 // Things that rarely change (company settings, the rota, bank holidays, the name list) are kept on the device for
@@ -199,6 +199,8 @@ async function getSettings() {
   try {
     const data = await memo('settings', async () => { const snap = await db.doc('settings/company').get(); return snap.exists ? snap.data() : {}; });
     _settings = { ...DEFAULT_SETTINGS, ...data };
+    // the two newer teams (and any team an admin adds) always appear, even if older saved settings do not list them
+    _settings.teams = [...new Set([...DEFAULT_SETTINGS.teams, ...(Array.isArray(data.teams) ? data.teams : [])])];
     return _settings;
   } catch (err) {
     reportError(err, 'Could not load the company settings (using defaults)');
@@ -321,7 +323,7 @@ function longServiceDays(start, set) {
 }
 
 function defaultsFor(team, start, set) {
-  const initial = team === '5-Day Week' ? set.initialAllowanceFiveDay : set.initialAllowanceTeams;
+  const initial = (team === 'Team 1' || team === 'Team 2') ? set.initialAllowanceTeams : set.initialAllowanceFiveDay;   // every team except Team 1 and Team 2 is on a 5-day week
   const rules2 = set.bankHolidayRule === 2;
   return {
     // New rules: the full allowance, with bank holidays deducted separately. Old rules: bank holidays pre-deducted.
@@ -458,7 +460,9 @@ async function guard(opts = {}) {
   if (opts.tsEditor && p.role !== 'admin' && p.timesheetEditor !== true) { location.href = 'home.html'; return; }
   // Tool request managers: admins, plus people an admin has ticked on the Tool Requests people page
   if (opts.toolAdmin && p.role !== 'admin' && p.toolAdmin !== true) { location.href = 'home.html'; return; }
-  if (opts.admin && p.role !== 'admin') { location.href = /^(ts|pl|tl|ad)-/.test(page || '') ? landingFor(p.role) : homeFor(p.role); return; }
+  // Clock cards: administrators and the people nominated to enter or approve them
+  if (opts.clock && p.role !== 'admin' && p.clockEntry !== true && p.clockApprove !== true) { location.href = 'home.html'; return; }
+  if (opts.admin && p.role !== 'admin') { location.href = /^(ts|pl|tl|ad|ck)-/.test(page || '') ? landingFor(p.role) : homeFor(p.role); return; }
 
   let emp;
   if (viewing) emp = viewing.emp;
@@ -565,8 +569,12 @@ function buildNav(p, emp) {
     if (emp && (admin || emp.timesheetRequired)) links.push(['timesheet.html', 'My timesheet']);
     if (brand) { brand.textContent = admin ? 'Timesheet Log · Admin' : reviewer ? 'Timesheet Log · Review' : 'Timesheet Log'; brand.href = 'home.html'; }
   } else if (area.startsWith('ad-')) {
-    links.push(['admin-tools.html', 'Admin Tools'], ['admin-permissions.html', 'Permissions']);
+    links.push(['admin-tools.html', 'Admin Tools'], ['admin-permissions.html', 'Permissions'], ['admin-teams.html', 'Teams and hours']);
     if (brand) { brand.textContent = 'Admin Tools'; brand.href = 'home.html'; }
+  } else if (area.startsWith('ck-')) {
+    if (admin || p.clockEntry === true || p.clockApprove === true) links.push(['clock-cards.html', 'Clock cards']);
+    links.push(['clock-month.html', admin || p.clockEntry === true || p.clockApprove === true ? 'Monthly hours' : 'My monthly hours']);
+    if (brand) { brand.textContent = 'Clock Cards'; brand.href = 'home.html'; }
   } else if (area.startsWith('tl-')) {
     links.push(['tools.html', 'My requests']);
     if (admin || p.toolAdmin === true) links.push(['tools-admin.html', 'Manage requests']);
@@ -1323,7 +1331,7 @@ let ROTA_CACHE = {};
 function previewShutdown() {
   const set = { ...(_settings || DEFAULT_SETTINGS), shutdowns: shutdownFromForm(_settings || DEFAULT_SETTINGS) };
   const per = team => shutdownDays(team, set, ROTA_CACHE);
-  say('shutdownInfo', `Days taken off the ${set.holidayYearStart.slice(0, 4)} allowance: 5-Day Week ${fmt(per('5-Day Week'))}, Team 1 ${fmt(per('Team 1'))}, Team 2 ${fmt(per('Team 2'))} (weekends, bank holidays and rest days are not counted).`);
+  say('shutdownInfo', `Days taken off the ${set.holidayYearStart.slice(0, 4)} allowance: 5-day teams ${fmt(per('5-Day Week'))}, Team 1 ${fmt(per('Team 1'))}, Team 2 ${fmt(per('Team 2'))} (weekends, bank holidays and rest days are not counted).`);
 }
 
 async function saveShutdowns(ev) {
