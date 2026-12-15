@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Clock Cards project (version 33)
+   Clock Cards project (version 34)
    - the pay engine (rounding, lunch, standard / 1.5x / 2x hours) - plain functions, no page code
    - clock-cards.html : pick a person and a week, type the times printed on the card, check, approve
    - clock-month.html : monthly hours for office staff (worked, target, hours still owed)
@@ -636,7 +636,7 @@ async function tmAdd() {
   } catch (err) { say('tmNote', 'Could not add the team: ' + (err.code || err.message), 'error'); reportError(err, 'Adding a team'); }
 }
 
-/* ---------- scan a clock card with the phone camera (version 33) ---------- */
+/* ---------- scan a clock card with the phone camera (version 34) ---------- */
 
 const OCR_CDN = 'https://cdn.jsdelivr.net/npm/tesseract.js@7/dist/tesseract.min.js';
 let _ocrWorker = null;
@@ -668,9 +668,12 @@ async function ckPhotoPixels(file) {
   return { gray, width: W, height: H };
 }
 
-async function ckOcrCell(img) {
+async function ckOcrCell(img, attempt) {
   const w = await ckOcrWorker();
-  const cv = document.createElement('canvas'), k = 2;
+  // re-reads use a different size and reading mode so they are a genuine second opinion
+  const k = [2, 3, 1.5, 4][attempt || 0] || 2;
+  await w.setParameters({ tessedit_pageseg_mode: attempt === 2 ? '8' : '7' });
+  const cv = document.createElement('canvas');
   cv.width = img.width * k; cv.height = img.height * k;
   const small = document.createElement('canvas'); small.width = img.width; small.height = img.height;
   const sc = small.getContext('2d'), id = sc.createImageData(img.width, img.height);
@@ -679,6 +682,12 @@ async function ckOcrCell(img) {
   cv.getContext('2d').drawImage(small, 0, 0, cv.width, cv.height);
   const r = await w.recognize(cv);
   return { text: r.data.text, confidence: r.data.confidence };
+}
+
+// Usual clock-in for each day Monday..Sunday from the person's team (null on days they do not normally work)
+function ckExpectedIns() {
+  const team = teamOf(CK.emp.team);
+  return weekDates(CK.ws).map(date => { const c = team.days && team.days[dowOf(date)]; const m = c ? parseT(c.start) : null; return m === null || m === undefined ? null : m; });
 }
 
 async function ckScanPhoto() {
@@ -694,7 +703,7 @@ async function ckScanPhoto() {
   say('ckScanNote', 'Reading the photo… the first scan downloads the reading engine, so it can take a minute.', '');
   try {
     const px = await ckPhotoPixels(file);
-    const res = await CardScan.scanCard(px, ckOcrCell, (n, t) => say('ckScanNote', `Reading the times… ${n} of ${t}`, ''));
+    const res = await CardScan.scanCard(px, ckOcrCell, (n, t) => say('ckScanNote', `Reading the times… ${n} of ${t}`, ''), { expect: ckExpectedIns(), toleranceHours: 2 });
     if (!res.ok) return say('ckScanNote', res.reason, 'error');
     const dates = weekDates(CK.ws);
     let filled = 0, doubtful = 0;
@@ -714,7 +723,7 @@ async function ckScanPhoto() {
     CK.dirty = true;
     ckDrawGrid();
     say('ckScanNote', filled
-      ? `Found ${filled} time${filled === 1 ? '' : 's'}. ${doubtful ? doubtful + ' marked in amber are doubtful. ' : ''}Check every time against the photo below before saving, and fill in any that were missed.`
+      ? `Found ${filled} time${filled === 1 ? '' : 's'}. ${doubtful ? doubtful + ' highlighted in yellow-brown with a gold border are doubtful. ' : ''}Check every time against the photo below before saving, and fill in any that were missed.`
       : 'No times could be read from that photo. Try again with the whole card flat, in good light, or type the times in.', filled ? 'ok' : 'error');
   } catch (err) { say('ckScanNote', 'Could not read the photo: ' + (err.message || err), 'error'); reportError(err, 'Scanning the clock card'); }
 }

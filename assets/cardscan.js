@@ -227,7 +227,9 @@
   /* Main entry. input: { gray, width, height } of the whole photo (already scaled to about WIDTH wide).
      ocr: async ({data,width,height}) => ({ text, confidence })
      Returns { ok, reason?, rows: [ { times: ['06:48', ...], conf: [..] } x 7 ], card, grid, preview } */
-  async function scanCard(input, ocr, progress) {
+  async function scanCard(input, ocr, progress, opts) {
+    const expect = (opts && opts.expect) || [];   // usual clock-in (minutes after midnight) for each day Mon..Sun, or null
+    const tol = ((opts && opts.toleranceHours) || 2) * 60;
     const { gray, width, height } = input;
     const card = findCard(gray, width, height);
     if (!card) return { ok: false, reason: 'Could not find the card in the photo. Lay it flat on a darker surface and fill the picture with it.' };
@@ -257,13 +259,45 @@
         } else res = (await ocr(img)) || res;
       } catch (err) { /* leave blank: the person types it */ }
       const t = parseTime(res.text);
-      rows[r].cells[c] = { text: String(res.text || '').trim(), time: t, conf: Math.round(res.confidence || 0) };
+      rows[r].cells[c] = { text: String(res.text || '').trim(), time: t, conf: Math.round(res.confidence || 0), img };
       done++;
       if (progress) progress(done, cells);
     }
+    // Rule: the first time on a row is the clock-in and should be within about two hours of that person's usual start.
+    // If it is not, read the box again (different scale / reading mode). The first reading that fits is used; if no reading
+    // fits, the reading that came up most often is kept (two matching re-reads are taken as the result) and marked doubtful.
+    const mins = t => { const m = /^(\d\d):(\d\d)$/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
+    const recheck = async (cell, fits) => {
+      const seen = [cell.time];
+      let chosen = null;
+      for (let attempt = 1; attempt <= 3 && !chosen; attempt++) {
+        let q = null;
+        try { q = await ocr(cell.img, attempt); } catch (err) { break; }
+        const t2 = parseTime(q && q.text);
+        if (!t2) continue;
+        if (fits(mins(t2))) { chosen = { time: t2, conf: Math.round(q.confidence || 0) }; break; }
+        seen.push(t2);
+      }
+      cell.rechecked = true;
+      if (chosen) { cell.time = chosen.time; cell.conf = chosen.conf; return; }
+      const count = {}; seen.forEach(t => { count[t] = (count[t] || 0) + 1; });
+      cell.time = Object.keys(count).sort((x, y) => count[y] - count[x] || seen.indexOf(x) - seen.indexOf(y))[0];
+      cell.conf = Math.min(cell.conf, 50); cell.unusual = true;   // still the same after re-reading: kept, but shown as doubtful
+    };
+    for (let r = 0; r < 7; r++) {
+      const found = rows[r].cells.filter(x => x && x.time);
+      if (!found.length) continue;
+      const e = expect[r], first = found[0];
+      if (e !== null && e !== undefined && Math.abs(mins(first.time) - e) > tol) await recheck(first, m => Math.abs(m - e) <= tol);
+      // a clock-out must come well after the clock-in on the same row
+      if (found.length > 1) {
+        const inM = mins(first.time), last = found[found.length - 1];
+        if (inM !== null && mins(last.time) < inM + 60) await recheck(last, m => m >= inM + 60);
+      }
+    }
     const out = rows.map(r => {
       const found = r.cells.filter(x => x && x.time);
-      return { times: found.map(x => x.time), conf: found.map(x => x.conf), raw: r.cells.map(x => (x ? x.text : '')) };
+      return { times: found.map(x => x.time), conf: found.map(x => (x.unusual ? 0 : x.conf)), rechecked: found.some(x => x.rechecked), raw: r.cells.map(x => (x ? x.text : '')) };
     });
     return { ok: true, rows: out, card, grid, cells };
   }

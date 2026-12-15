@@ -861,5 +861,6 @@ tr.tl-weeklytotal th, tr.tl-weeklytotal td { font-size: 1.1rem; color: #bcd6ff; 
 }
 
 /* version 33: scanned-card review */
-input.ck-t.ck-low { background: #fff3cd; border-color: #d99a00; }
+input.ck-t.ck-low { background: #5c4300; color: #fff; font-weight: 700; border: 2px solid #ffc531; }
+input.ck-t.ck-low::placeholder { color: #ffe08a; }
 .ck-pic { display: block; max-width: 100%; max-height: 28rem; margin-top: .5rem; border: 1px solid var(--line, #ccc); border-radius: 4px; }

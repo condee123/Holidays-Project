@@ -1,3 +1,9 @@
+# Version 34: scanner sanity rules and readable highlights
+* **Clock-in rule:** the first time on a day must be within 2 hours of that person's usual start for that weekday (from their team's hours). If not, the box is read again up to three times with different settings. The first re-read that fits is used. If none fits, the reading that came up most often is kept (so if the re-checks give the same time, that is the result) and it is marked as doubtful.
+* **Clock-out rule:** a clock-out must be at least an hour after the clock-in on the same day (this catches 16:00 read as 06:00); it gets the same re-check.
+* **Doubtful times** are now white bold text on a dark gold background with a gold border, readable on a phone (they were pale amber on the dark theme).
+* Files: `assets/cardscan.js`, `assets/clock.js`, `assets/style.css`, `assets/app.js`, `clock-cards.html`, `README.md`; every other `.html` only has the `?v=34` stamp. No firestore.rules change.
+
 # Version 33: clock cards, tax weeks and scanning
 * **Holiday days flow in:** approved holidays, bank holidays, shutdown and rest days fill the Day type automatically. Days booked (or cancelled) after a card was saved also update, as long as the day has no times typed and the card is not approved. A pending holiday request shows as a note on that day.
 * **Day type defaults to the team's pattern:** days the team does not work (for example Saturday and Sunday for the 5-day week, or a part-time team's day off) default to Rest day. Typing a time on one switches it to Worked. It can always be changed.
