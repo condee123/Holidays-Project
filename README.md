@@ -1,3 +1,9 @@
+# Version 37: lunch and double-time rules
+* **Sunday lunch:** only deducted when more than 6.5 hours are worked that day.
+* **Shift outside normal hours:** no lunch is deducted when every In/Out pair of the day lies wholly outside the team's normal hours for that weekday (for example 18:00 to 22:00, or 22:00 to 03:00). A shift that overlaps the normal hours keeps its lunch. Days with no normal hours (Saturday) keep the usual lunch rule.
+* **Double time:** 2x until 07:00 now also applies to a shift that *starts* after midnight (first clock-in before 04:00), not only one that runs past midnight. A normal 06:40 start is still 1x.
+* Files: `assets/clock.js`, `assets/app.js`, `README.md`; every `.html` only has the `?v=37` stamp. No firestore.rules change.
+
 # Version 36: Team 1 / Team 2 rest days over the shutdown and bank holidays
 * On the clock cards, a Team 1 or Team 2 person's rota day off (Monday or Friday) is now a **Rest day** even when it falls in the Christmas shutdown or on a bank holiday, so they are paid their standard 40 hours, not 50. Previously the rota only held 2027, so for December 2026 the day off was unknown and every day showed as a paid day off.
 * Dates with no rota entry are worked out from the same fortnightly pattern as the 2027 rota (week of 4 Jan 2027: Team 2 off Monday, Team 1 off Friday; swapping each week), going backwards in time. For Christmas 2026: Team 2 is off Mon 21 Dec and Mon 28 Dec is Team 1's; Team 1 is off Fri 25 Dec and Team 2 Fri 1 Jan.

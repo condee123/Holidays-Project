@@ -108,6 +108,8 @@ const weeklyStd = team => (Number(team.weekly) > 0 ? Number(team.weekly) : [0, 1
 /* ---------- the pay engine ---------- */
 /* days: { 'YYYY-MM-DD': { p: [['08:02','16:31'], ...up to 3 pairs], nd: true if no dinner, lv: '' | 'f' | 'a' | 'p' | 'x' } }
    lv: f = paid day off, a = paid morning off, p = paid afternoon off, x = rest day (nothing due)  */
+const NIGHT_START_BEFORE = 4 * 60;   // a shift that clocks in before 04:00 is a night shift that "starts after midnight": 2x until 07:00
+const SUNDAY_LUNCH_OVER = 6.5 * 60; // on a Sunday lunch is only taken off when more than 6.5 hours are worked
 function computeWeek(team, ws, days, extraApproved) {
   const ot = team.overtime !== false;
   const res = { days: [], ordTotal: 0, leaveTotal: 0, x2: 0, x1: 0, x15: 0, extra: 0, std: weeklyStd(team), warnings: [] };
@@ -115,7 +117,8 @@ function computeWeek(team, ws, days, extraApproved) {
     const d = (days && days[date]) || {};
     const dow = dowOf(date);
     const r = { date, dow, ord: 0, x2: 0, leave: 0, lunch: 0, pairs: [], flags: [] };
-    let ordMin = 0, x2Min = 0;
+    let ordMin = 0, x2Min = 0, anyPair = false, allOutside = true;
+    const win = team.days && team.days[dow], winS = win ? parseT(win.start) : null, winE = win ? parseT(win.end) : null;
     (d.p || []).forEach(pr => {
       const ai = parseT(pr[0]), bi = parseT(pr[1]);
       if (ai === null && bi === null) return;
@@ -126,9 +129,18 @@ function computeWeek(team, ws, days, extraApproved) {
       if (e <= s) { r.pairs.push({ pIn: s, pOut: e, mins: 0, over }); return; }
       if (e - s > 16 * 60) r.flags.push('More than 16 hours in one go: please check the times');
       r.pairs.push({ pIn: s, pOut: e % 1440, mins: e - s, over });
+      anyPair = true;
+      // a shift wholly outside the day's normal hours (e.g. 18:00 to 22:00) has no lunch taken off
+      if (!(winS !== null && winE !== null && (s >= winE || e <= winS))) allOutside = false;
       // part on the clock-in day
       const m1 = Math.max(0, Math.min(e, 1440) - s);
-      if (m1) { if (ot && dow === 0) x2Min += m1; else ordMin += m1; }
+      if (m1) {
+        if (ot && dow === 0) x2Min += m1;
+        else if (ot && s < NIGHT_START_BEFORE) {                    // started after midnight: 2x until 07:00
+          const early = Math.max(0, Math.min(e, 420) - s);
+          x2Min += early; ordMin += m1 - early;
+        } else ordMin += m1;
+      }
       // part after midnight (belongs to the next calendar day)
       const a2 = Math.max(s, 1440) - 1440, b2 = e - 1440;
       if (b2 > a2) {
@@ -138,7 +150,8 @@ function computeWeek(team, ws, days, extraApproved) {
       }
     });
     const total = ordMin + x2Min;
-    if (total > 0 && !d.nd) {
+    const skipLunch = (anyPair && allOutside) || (dow === 0 && total <= SUNDAY_LUNCH_OVER);
+    if (total > 0 && !d.nd && !skipLunch) {
       const lunch = Math.min(30, total);
       r.lunch = lunch;
       let rest = lunch;
