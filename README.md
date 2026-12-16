@@ -1,3 +1,8 @@
+# Version 38: switch for clock card scanning
+* **Admin Tools > Clock card scanning:** a tick box. While it is off (the default) only administrators see the "Scan a clock card" section on the Clock Cards page, with a note that it is admins-only. Ticking it lets everyone with clock card access use it. Saved straight away in `settings/timesheet.scanEnabled`.
+* No `firestore.rules` change (settings are already readable by staff and writable by admins).
+* Files: `assets/clock.js`, `assets/app.js`, `clock-cards.html`, `admin-tools.html`, `README.md`; every other `.html` only has the `?v=38` stamp.
+
 # Version 37: lunch and double-time rules
 * **Sunday lunch:** only deducted when more than 6.5 hours are worked that day.
 * **Shift outside normal hours:** no lunch is deducted when every In/Out pair of the day lies wholly outside the team's normal hours for that weekday (for example 18:00 to 22:00, or 22:00 to 03:00). A shift that overlaps the normal hours keeps its lunch. Days with no normal hours (Saturday) keep the usual lunch rule.

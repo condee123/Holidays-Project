@@ -19,6 +19,7 @@ Object.assign(ACTIONS, {
   'ck-reopen': () => ckSave('entered', true),
   'ck-scan': () => $('ckPhoto').click(),
   'tx-save': () => txSave(),
+  'sc-save': () => scSave(),
   'ck-open': el => ckOpen(el.dataset.emp, el.dataset.week),
   'ck-clear-ov': el => { delete CK.override[el.dataset.f]; ckRefresh(); },
   'tm-save': el => tmSave(el.dataset.team),
@@ -197,6 +198,10 @@ async function initClockCards() {
   CK.set = await getSettings();
   await ckTeams();
   await ckLoadWeek1();
+  // the scan feature is admin-only until an admin switches it on for everyone with clock card access (Admin Tools)
+  const scanBox = $('ckScanCard');
+  scanBox.hidden = !(CK.scanOn || window._isAdminSession);
+  $('ckScanAdmin').hidden = CK.scanOn || !window._isAdminSession;
   try {
     const es = await db.collection('employees').get();
     CK.people = es.docs.map(d => normEmp(d.id, d.data())).filter(e => e.hasName).sort(byName);
@@ -257,8 +262,8 @@ function ckGoWeek(ws) {
 // Week 1 of a tax year is the week containing 1 April unless an admin has set another start date on the Admin Tools page
 // (stored in settings/timesheet.week1, the same place the timesheet pages use, so the week numbers always agree).
 async function ckLoadWeek1() {
-  try { const sn = await db.doc('settings/timesheet').get(); CK.week1 = (sn.exists && sn.data().week1) || {}; }
-  catch (err) { CK.week1 = {}; }
+  try { const sn = await db.doc('settings/timesheet').get(); CK.week1 = (sn.exists && sn.data().week1) || {}; CK.scanOn = !!(sn.exists && sn.data().scanEnabled); }
+  catch (err) { CK.week1 = {}; CK.scanOn = false; }
 }
 const ckWeek1Of = y => CK.week1[y] || mondayOf(`${y}-04-01`);
 function ckTax(ws) {
@@ -781,6 +786,7 @@ async function initTaxCard() {
   sel.innerHTML = [now - 1, now, now + 1].map(y => `<option value="${y}"${y === now ? ' selected' : ''}>${y}/${String(y + 1).slice(2)}</option>`).join('');
   sel.onchange = txShow;
   txShow();
+  $('scOn').checked = !!CK.scanOn;
 }
 function txShow() {
   const y = Number($('txYear').value), set = CK.week1[y] || '';
@@ -797,5 +803,13 @@ async function txSave() {
     CK.week1 = week1; txShow();
     say('txNote', 'Saved. Tax week numbers on the clock cards and timesheets now use this start date.', 'ok');
   } catch (err) { say('txNote', 'Could not save: ' + (err.code || err.message), 'error'); reportError(err, 'Saving the tax year start'); }
+}
+async function scSave() {
+  const on = $('scOn').checked;
+  try {
+    await db.doc('settings/timesheet').set({ scanEnabled: on, updatedAt: TS() }, { merge: true });
+    CK.scanOn = on;
+    say('scNote', on ? 'Scanning is now available to everyone who can use clock cards.' : 'Scanning is now admin-only.', 'ok');
+  } catch (err) { $('scOn').checked = !on; say('scNote', 'Could not save: ' + (err.code || err.message), 'error'); reportError(err, 'Saving the scan setting'); }
 }
 { const prev = INIT['ad-tools']; INIT['ad-tools'] = async () => { await prev(); await initTaxCard(); }; }
