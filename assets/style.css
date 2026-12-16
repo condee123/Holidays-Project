@@ -864,3 +864,11 @@ tr.tl-weeklytotal th, tr.tl-weeklytotal td { font-size: 1.1rem; color: #bcd6ff; 
 input.ck-t.ck-low { background: #5c4300; color: #fff; font-weight: 700; border: 2px solid #ffc531; }
 input.ck-t.ck-low::placeholder { color: #ffe08a; }
 .ck-pic { display: block; max-width: 100%; max-height: 28rem; margin-top: .5rem; border: 1px solid var(--line, #ccc); border-radius: 4px; }
+
+/* version 39: employees table: narrow Name / Team / Start date so the number columns get the room */
+table.editable th.c-name { width: 15%; }
+table.editable th.c-team { width: 11em; }
+table.editable th.c-start { width: 9.5em; }
+table.editable th.rot { width: 4.6%; min-width: 3.1em; }
+table.editable .cell.num { width: 100%; max-width: 4.6em; }
+table.editable td select.cell, table.editable td input[type="date"].cell { width: 100%; }

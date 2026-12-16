@@ -1,3 +1,7 @@
+# Version 39: balanced employees table
+* Employees table: the Name, Team and Start date columns are now a fixed, narrower width, so the number columns (Allowance to Remove) get the spare room instead of the left side being very spaced out and the right cramped.
+* Files: `assets/style.css`, `employees.html`, `assets/app.js`, `README.md`; every other `.html` only has the `?v=39` stamp. No firestore.rules change.
+
 # Version 38: switch for clock card scanning
 * **Admin Tools > Clock card scanning:** a tick box. While it is off (the default) only administrators see the "Scan a clock card" section on the Clock Cards page, with a note that it is admins-only. Ticking it lets everyone with clock card access use it. Saved straight away in `settings/timesheet.scanEnabled`.
 * No `firestore.rules` change (settings are already readable by staff and writable by admins).
