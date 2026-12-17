@@ -8,7 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=39">
+  <link rel="stylesheet" href="assets/style.css?v=41">
+  <script src="assets/theme.js?v=41"></script>
 </head>
 
 <body data-page="calendar">
@@ -28,6 +29,18 @@
           <button type="button" class="ghost" data-action="cal-prev" aria-label="Previous month">←</button>
           <strong id="month"></strong>
           <button type="button" class="ghost" data-action="cal-next" aria-label="Next month">→</button>
+        </div>
+        <div class="cal-pick">
+          <label for="calM">Go to month</label>
+          <select id="calM" class="cell">
+            <option value="0">January</option><option value="1">February</option><option value="2">March</option>
+            <option value="3">April</option><option value="4">May</option><option value="5">June</option>
+            <option value="6">July</option><option value="7">August</option><option value="8">September</option>
+            <option value="9">October</option><option value="10">November</option><option value="11">December</option>
+          </select>
+          <label for="calY" class="sr-only">Year</label>
+          <select id="calY" class="cell"></select>
+          <button type="button" class="ghost" data-action="cal-today">This month</button>
         </div>
         <p id="calnote" class="note" role="status" aria-live="polite"></p>
         <div id="grid" class="grid"></div>
@@ -81,8 +94,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=39"></script>
-  <script src="assets/app.js?v=39"></script>
+  <script src="assets/config.js?v=41"></script>
+  <script src="assets/app.js?v=41"></script>
 </body>
 
 </html>

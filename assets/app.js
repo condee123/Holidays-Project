@@ -45,7 +45,7 @@ async function withRetry(fn, tries = 3) {
 }
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '39';
+const APP_VERSION = '41';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -141,6 +141,7 @@ const ACTIONS = {
   resetPw,
   'cal-prev': () => changeMonth(-1),
   'cal-next': () => changeMonth(1),
+  'cal-today': () => { monthDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1); draw(); },
   'cal-goto': el => gotoMonth(el.dataset.date),
   approve: el => review(el.dataset.id, 'approved'),
   reject: el => review(el.dataset.id, 'rejected'),
@@ -1801,6 +1802,8 @@ async function initCalendar() {
   if (!s) return;
   if (s.p.role === 'display') { await initDisplay(); return; }
   await setupCalendar();
+  const pick = () => { monthDate = new Date(Number($('calY').value), Number($('calM').value), 1); draw(); };
+  $('calM').onchange = pick; $('calY').onchange = pick;
   draw();   // the month shows first; the bank holiday list below it fills in when it arrives
   try {
     const bh = await memo('bankHolidays', async () => {
@@ -1875,10 +1878,21 @@ async function loadRange(fIso, lIso, noteId) {
   }
 }
 
+// keep the month and year drop-downs in step with the month on show (years: two back to three ahead, plus the one shown)
+function syncMonthPicker(y, m) {
+  const sy = $('calY'), now = new Date().getFullYear();
+  if (!sy) return;
+  const years = new Set([y]);
+  for (let i = now - 2; i <= now + 3; i++) years.add(i);
+  sy.innerHTML = [...years].sort().map(v => `<option value="${v}">${v}</option>`).join('');
+  sy.value = String(y); $('calM').value = String(m);
+}
+
 async function draw() {
   const set = await getSettings();
   const y = monthDate.getFullYear(), m = monthDate.getMonth();
   $('month').textContent = monthDate.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  syncMonthPicker(y, m);
   const { entries, rota } = await loadRange(iso(new Date(y, m, 1)), iso(new Date(y, m + 1, 0)), 'calnote');
   $('grid').innerHTML = monthCells(y, m, entries, rota, set);
 }

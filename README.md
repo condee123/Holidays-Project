@@ -1,3 +1,13 @@
+# Version 41: light / dark mode
+* New sun / moon switch in the top bar of every page (just left of Log out; top right on the sign-in page). The choice is remembered in that browser. First visit follows the device's light or dark setting.
+* Light mode is the "Clean paper" design: pale blue-grey page, white cards, navy text, the same company blue for buttons. Team, leave and status colours are darkened slightly so they stay readable on white.
+* New file `assets/theme.js` (loaded in the `<head>` of every page so there is no dark flash). The light colours are a block at the end of `assets/style.css`.
+* Includes Version 40 (month chooser on the company calendar). No firestore.rules change.
+
+# Version 40: month picker on the company calendar
+* Company calendar: a "Go to month" month drop-down, a year drop-down and a "This month" button, alongside the existing previous / next arrows. They stay in step with the month on show.
+* Files: `assets/app.js`, `assets/style.css`, `calendar.html`, `README.md`; every other `.html` only has the `?v=40` stamp. No firestore.rules change.
+
 # Version 39: balanced employees table
 * Employees table: the Name, Team and Start date columns are now a fixed, narrower width, so the number columns (Allowance to Remove) get the spare room instead of the left side being very spaced out and the right cramped.
 * Files: `assets/style.css`, `employees.html`, `assets/app.js`, `README.md`; every other `.html` only has the `?v=39` stamp. No firestore.rules change.
