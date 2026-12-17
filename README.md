@@ -1,3 +1,8 @@
+# Version 42: month chooser on the display calendar
+* The display-only calendar (the "Calendar" login) now has "Start from" month and year drop-downs and a "This month" button next to "Months to show". Picking a month shows that many months from it; "This month" goes back to following today's date.
+* The chosen start is not saved: when the screen is reloaded it returns to the current month, so a TV left on a past month corrects itself.
+* Files: `assets/app.js`, `assets/style.css`, `calendar.html`, `README.md`; every other `.html` only has the `?v=42` stamp. No firestore.rules change.
+
 # Version 41: light / dark mode
 * New sun / moon switch in the top bar of every page (just left of Log out; top right on the sign-in page). The choice is remembered in that browser. First visit follows the device's light or dark setting.
 * Light mode is the "Clean paper" design: pale blue-grey page, white cards, navy text, the same company blue for buttons. Team, leave and status colours are darkened slightly so they stay readable on white.

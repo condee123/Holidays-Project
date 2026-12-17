@@ -995,3 +995,8 @@ table.editable td select.cell, table.editable td input[type="date"].cell { width
 [data-theme="light"] .tl-kind button[aria-pressed="true"] { background: #1A64D1; color: #fff; }
 [data-theme="light"] .tl-allow { color: #0B6B3A; }
 [data-theme="light"] .ck-pic { border-color: #C3CCDD; }
+
+/* version 42: start-month picker on the display calendar */
+.tv-grp { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tv-grp label { margin: 0; }
+.tv-grp select { min-width: 8em; }

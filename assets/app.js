@@ -45,7 +45,7 @@ async function withRetry(fn, tries = 3) {
 }
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '41';
+const APP_VERSION = '42';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -141,6 +141,7 @@ const ACTIONS = {
   resetPw,
   'cal-prev': () => changeMonth(-1),
   'cal-next': () => changeMonth(1),
+  'tv-today': () => { tvStart = null; drawTv(); },
   'cal-today': () => { monthDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1); draw(); },
   'cal-goto': el => gotoMonth(el.dataset.date),
   approve: el => review(el.dataset.id, 'approved'),
@@ -1879,13 +1880,13 @@ async function loadRange(fIso, lIso, noteId) {
 }
 
 // keep the month and year drop-downs in step with the month on show (years: two back to three ahead, plus the one shown)
-function syncMonthPicker(y, m) {
-  const sy = $('calY'), now = new Date().getFullYear();
+function syncMonthPicker(y, m, mId = 'calM', yId = 'calY') {
+  const sy = $(yId), now = new Date().getFullYear();
   if (!sy) return;
   const years = new Set([y]);
   for (let i = now - 2; i <= now + 3; i++) years.add(i);
   sy.innerHTML = [...years].sort().map(v => `<option value="${v}">${v}</option>`).join('');
-  sy.value = String(y); $('calM').value = String(m);
+  sy.value = String(y); $(mId).value = String(m);
 }
 
 async function draw() {
@@ -1915,15 +1916,20 @@ async function initDisplay() {
     try { localStorage.setItem('tvMonths', sel.value); } catch (_) { /* ignore */ }
     drawTv();
   };
+  const pickTv = () => { tvStart = new Date(Number($('tvY').value), Number($('tvM').value), 1); drawTv(); };
+  $('tvM').onchange = pickTv; $('tvY').onchange = pickTv;
   await drawTv();
   setInterval(drawTv, 5 * 60 * 1000);   // pick up new requests and the change of month
 }
+
+let tvStart = null;   // null = follow today's month; set when someone picks a start month on the display page
 
 async function drawTv() {
   const set = await getSettings();
   const n = Number($('months').value);
   const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), 1);
+  const start = tvStart || new Date(now.getFullYear(), now.getMonth(), 1);
+  syncMonthPicker(start.getFullYear(), start.getMonth(), 'tvM', 'tvY');
   const end = new Date(start.getFullYear(), start.getMonth() + n, 0);
   const { ok, entries, rota } = await loadRange(iso(start), iso(end), 'tvNote');
   if (!ok) return;

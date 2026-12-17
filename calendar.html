@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=41">
-  <script src="assets/theme.js?v=41"></script>
+  <link rel="stylesheet" href="assets/style.css?v=42">
+  <script src="assets/theme.js?v=42"></script>
 </head>
 
 <body data-page="calendar">
@@ -74,8 +74,22 @@
     <!-- Office TV view (shown only to the "Calendar" display login) -->
     <div id="tvView" hidden>
       <div class="tv-bar">
-        <label for="months">Months to show</label>
-        <select id="months"></select>
+        <div class="tv-grp">
+          <label for="months">Months to show</label>
+          <select id="months"></select>
+        </div>
+        <div class="tv-grp">
+          <label for="tvM">Start from</label>
+          <select id="tvM" aria-label="Month to start from">
+            <option value="0">January</option><option value="1">February</option><option value="2">March</option>
+            <option value="3">April</option><option value="4">May</option><option value="5">June</option>
+            <option value="6">July</option><option value="7">August</option><option value="8">September</option>
+            <option value="9">October</option><option value="10">November</option><option value="11">December</option>
+          </select>
+          <label for="tvY" class="sr-only">Year</label>
+          <select id="tvY"></select>
+          <button type="button" class="ghost" data-action="tv-today">This month</button>
+        </div>
         <span id="tvNote" class="note" role="status" aria-live="polite"></span>
       </div>
       <div id="tvMonths" class="tv-months cols-3"></div>
@@ -94,8 +108,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=41"></script>
-  <script src="assets/app.js?v=41"></script>
+  <script src="assets/config.js?v=42"></script>
+  <script src="assets/app.js?v=42"></script>
 </body>
 
 </html>
