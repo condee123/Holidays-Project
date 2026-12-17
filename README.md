@@ -1,3 +1,8 @@
+# Version 43: "Assume standard hours for the rest of the month"
+* Monthly hours page (office staff): new switch "Assume standard hours for the rest of the month". When on, every day after the last clocked day is counted as a normal working day, so "Hours still owed" shows only what you are really down (for example a short Thursday) and not days that have not happened or been entered yet. A line under the tiles says from which date standard hours are assumed.
+* Weeks with no clock card are still left out of "owed", as before. The switch setting is remembered in that browser. Off gives the same figures as before.
+* Files: `assets/clock.js`, `clock-month.html`, `README.md`; every other `.html` only has the `?v=43` stamp. No firestore.rules change.
+
 # Version 42: month chooser on the display calendar
 * The display-only calendar (the "Calendar" login) now has "Start from" month and year drop-downs and a "This month" button next to "Months to show". Picking a month shows that many months from it; "This month" goes back to following today's date.
 * The chosen start is not saved: when the screen is reloaded it returns to the current month, so a TV left on a past month corrects itself.

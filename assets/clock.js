@@ -567,16 +567,41 @@ async function initClockMonth() {
       let target = 0, toDate = 0;
       const entered = cards.map(c => c.weekStart);
       for (let d = first; d <= last; d = addDays(d, 1)) { const h = dayHours(team, dowOf(d)); target += h; if (entered.includes(mondayOf(d))) toDate += h; }   // only weeks that have a card count towards "owed" 
-      const owed = Math.max(0, toDate - worked), spare = Math.max(0, worked - toDate);
+      // "Assume standard hours": every day after the last clocked day counts as a normal working day.
+      // Weeks with no clock card are still left out of "owed", so only the unclocked days in weeks that have a card change the answer.
+      const assume = $('mAssume').checked;
+      let assumed = 0, assumedInCards = 0, assumedFrom = '';
+      if (assume) {
+        let lastClocked = '';
+        const done = {};   // hours already counted on a day (a booked holiday or bank holiday is paid already)
+        cards.forEach(c => {
+          const r = computeWeek(teamOf(c.team || e.team), c.weekStart, unpackDays(c.days), c.extraApproved === true);
+          r.days.forEach(d => {
+            if (d.date >= first && d.date <= last && d.pairs.length && d.date > lastClocked) lastClocked = d.date;
+            done[d.date] = d.ord + d.x2 + d.leave;
+          });
+        });
+        const from = lastClocked ? addDays(lastClocked, 1) : first;
+        for (let d = from; d <= last; d = addDays(d, 1)) {
+          const add = Math.max(0, dayHours(team, dowOf(d)) - (done[d] || 0));
+          assumed += add;
+          if (entered.includes(mondayOf(d))) assumedInCards += add;
+        }
+        if (from <= last) assumedFrom = from;
+      }
+      const have = worked + assumedInCards;
+      const owed = Math.max(0, toDate - have), spare = Math.max(0, have - toDate);
       $('mBody').innerHTML = `<div class="tiles">
           <div class="tile"><div class="label">Hours worked (incl. paid days off)</div><div class="value">${hh(worked)}</div></div>
           <div class="tile"><div class="label">Target for the whole month</div><div class="value">${hh(target)}</div></div>
-          <div class="tile ${owed > 0 ? 'warn' : ''}"><div class="label">Hours still owed</div><div class="value">${hh(owed)}</div></div>
+          <div class="tile ${owed > 0 ? 'warn' : ''}"><div class="label">Hours still owed${assume ? ' (standard hours assumed)' : ''}</div><div class="value">${hh(owed)}</div></div>
           <div class="tile"><div class="label">Hours ahead</div><div class="value">${hh(spare)}</div></div></div>
-        <p class="note">Hours owed compare your hours with the target for the weeks that have a clock card entered (${hh(toDate)} h). Weeks not entered yet are not counted as owed.${provisional ? ` ${provisional} week(s) are still waiting for approval.` : ''}</p>
+        <p class="note">${assume ? `Assuming standard hours from ${assumedFrom ? esc(shortDate(assumedFrom)) : 'the end of the month'} to the end of the month (${hh(assumed)} h of standard working time). With those days counted, your ${hh(worked)} h worked is compared with ${hh(toDate)} h for the weeks that have a clock card, and the rest of the days cancel out.` : `Hours owed compare your hours with the target for the weeks that have a clock card entered (${hh(toDate)} h). Weeks not entered yet are not counted as owed.`}${provisional ? ` ${provisional} week(s) are still waiting for approval.` : ''}</p>
         <div class="table-wrap"><table class="stack"><thead><tr><th scope="col">Week</th><th scope="col">Hours in this month</th><th scope="col">Status</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     } catch (err) { $('mBody').innerHTML = `<p class="note--error">Could not load the hours: ${esc(err.code || err.message)}</p>`; reportError(err, 'Monthly hours'); }
   };
+  try { $('mAssume').checked = localStorage.getItem('ckAssume') === '1'; } catch (_) { /* storage unavailable */ }
+  $('mAssume').onchange = () => { try { localStorage.setItem('ckAssume', $('mAssume').checked ? '1' : '0'); } catch (_) { /* ignore */ } draw(); };
   $('mPerson').onchange = draw; $('mMonth').onchange = draw;
   draw();
 }
