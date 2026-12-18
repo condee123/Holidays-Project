@@ -1,3 +1,10 @@
+# Version 45: Export for FileMaker, and an export test page
+* **Export for FileMaker** card on **Review timesheets**: choose the dates, file type (CSV or tab separated) and whether to include only approved jobs, then download. It exports only the fields the FileMaker "Time Log" table needs: Employee, Job Number, Date (dd/mm/yyyy), Single Time Hours, Time & Half Hours, Double Time Hours. FileMaker calculates the rest.
+* **The split into single / time & half / double is not decided yet.** For now each job's hours (Finish minus Start, past midnight counted) go in Single Time Hours and the other two are blank. When the rules are agreed only the `tsxSplit` function in `assets/tsexport.js` needs changing.
+* Workshop lines and lines with no job number or no start/finish time are left out and listed under the button.
+* **Export test** page (new link in the Timesheet Log menu, also linked from the card): type the six columns directly, or press "Fill with example data", see exactly what the file would contain and download it. Nothing is saved.
+* New file `assets/tsexport.js` (loaded only on the two pages above) and the new page `timesheet-export-test.html`. No changes to `firestore.rules`.
+
 # Version 44: on-call rota, cover and swaps, holiday approvers
 * **On-call rota.** One person is on call each week, from 7am Monday to 7am the next Monday, taking turns in order: Mark Conroy, Tom Sewell, Luke Barnes, Jordan Webster, Nathan Shaw, Harvey Brambani, then round again, from the week commencing Mon 4 Jan 2027. Set up and reordered on **Admin Tools > On-call rota** (press Save once to start using it).
 * **Shown everywhere.** Every day on the Company calendar and the office TV calendar has an "On call" tag (initials at weekends). The Weekly Planner puts a `*` next to the name of whoever is on call that week.

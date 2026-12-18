@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en-GB">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Export test</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="assets/style.css?v=45">
+  <script src="assets/theme.js?v=45"></script>
+</head>
+
+<body data-page="ts-export-test">
+  <header class="topbar">
+    <a class="brand" href="home.html">Timesheet Log · Admin</a>
+    <nav id="nav" aria-label="Main"></nav>
+  </header>
+
+  <main>
+    <h1>Export test</h1>
+
+    <section class="card">
+      <h2>Sample lines for FileMaker's Time Log table</h2>
+      <p class="lead">
+        These are the only fields the website sends: Employee, Job Number, Date, Single Time Hours, Time &amp; Half Hours and Double Time Hours.
+        FileMaker works out Total Hours, rates and costs itself. Nothing on this page is saved and no real timesheets are used.
+        Type or change lines and the export underneath updates straight away. Lines are left out when there is no employee, job number, date or any hours.
+      </p>
+      <div class="table-wrap">
+        <table class="sheet">
+          <thead><tr><th scope="col">Employee</th><th scope="col">Job Number</th><th scope="col">Date</th><th scope="col">Single Time Hours</th><th scope="col">Time &amp; Half Hours</th><th scope="col">Double Time Hours</th><th scope="col"></th></tr></thead>
+          <tbody id="tsxRows"></tbody>
+        </table>
+      </div>
+      <datalist id="tsxNames"></datalist>
+      <div class="toolbar">
+        <button type="button" data-action="tsx-add">Add a line</button>
+        <button type="button" class="ghost" data-action="tsx-examples">Fill with example data</button>
+        <button type="button" class="ghost" data-action="tsx-clear">Clear all</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>What would be exported</h2>
+      <div class="form-grid">
+        <div>
+          <label for="tsxFormat">File type</label>
+          <select id="tsxFormat">
+            <option value="csv">CSV (comma separated, opens in Excel)</option>
+            <option value="tab">Tab separated (like your FileMaker export)</option>
+          </select>
+        </div>
+      </div>
+      <p id="tsxNote" class="note" role="status" aria-live="polite"></p>
+      <div class="table-wrap">
+        <table class="sheet">
+          <thead><tr id="tsxHead"></tr></thead>
+          <tbody id="tsxOut"></tbody>
+        </table>
+      </div>
+      <div class="toolbar">
+        <button type="button" data-action="tsx-download">Download this test file</button>
+        <a class="button ghost" href="timesheet-admin.html">← Back to Review timesheets</a>
+      </div>
+      <h3>The file contents</h3>
+      <pre id="tsxRaw" style="overflow-x:auto;white-space:pre"></pre>
+    </section>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="assets/config.js?v=45"></script>
+  <script src="assets/app.js?v=45"></script>
+  <script src="assets/oncall.js?v=45"></script>
+  <script src="assets/timesheet.js?v=45"></script>
+  <script src="assets/tsexport.js?v=45"></script>
+</body>
+
+</html>
