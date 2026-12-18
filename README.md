@@ -1,3 +1,12 @@
+# Version 44: on-call rota, cover and swaps, holiday approvers
+* **On-call rota.** One person is on call each week, from 7am Monday to 7am the next Monday, taking turns in order: Mark Conroy, Tom Sewell, Luke Barnes, Jordan Webster, Nathan Shaw, Harvey Brambani, then round again, from the week commencing Mon 4 Jan 2027. Set up and reordered on **Admin Tools > On-call rota** (press Save once to start using it).
+* **Shown everywhere.** Every day on the Company calendar and the office TV calendar has an "On call" tag (initials at weekends). The Weekly Planner puts a `*` next to the name of whoever is on call that week.
+* **Booking a holiday in your own on-call week.** A warning appears on My holidays, and you must say who will cover. If you book the full on-call week you can also offer a swap (you take one of their on-call weeks in return).
+* **Cover has to be accepted.** The person asked sees a banner at the top of every page with Accept / Decline. If they decline, the person booking sees a banner and can ask someone else. The holiday cannot be approved until the cover is accepted.
+* **Approvers.** Administrators and anyone ticked on the new **Permissions > Holiday approvals** card see a banner on every page listing holiday requests that clash with an on-call week. In the Approvals queue each request shows the cover state, **Assign** to choose a different person, and **Approve anyway** to override. People asked by an administrator get an "OK" banner. Rejecting a holiday removes its cover requests.
+* **Needs the new firestore.rules published** (new `onCallCover` collection and the holiday approver permission).
+* New file `assets/oncall.js` (loaded on every page); colours at the end of `assets/style.css`.
+
 # Version 43: "Assume standard hours for the rest of the month"
 * Monthly hours page (office staff): new switch "Assume standard hours for the rest of the month". When on, every day after the last clocked day is counted as a normal working day, so "Hours still owed" shows only what you are really down (for example a short Thursday) and not days that have not happened or been entered yet. A line under the tiles says from which date standard hours are assumed.
 * Weeks with no clock card are still left out of "owed", as before. The switch setting is remembered in that browser. Off gives the same figures as before.

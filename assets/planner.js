@@ -141,6 +141,7 @@ async function plLoad() {
     rows.docs.forEach(d => { const x = d.data(); PL.rows[x.employeeId] = x.days || {}; });
     PL.holidays = cal.docs.map(d => d.data()).filter(x => x.endDate >= ws);
     PL.rota = rota;
+    if (window.ocLoad) await window.ocLoad(ws, end);   // who is on call this week (assets/oncall.js)
     await plEnsureJobs(Object.values(PL.rows).flatMap(days => Object.values(days).map(c => plJobKey(c && c.job))), true);
     // Descriptions written before a job number existed belong to a cell of this week
     Object.keys(PL.jobs).filter(k => k.startsWith('CELL_')).forEach(k => delete PL.jobs[k]);
@@ -178,7 +179,7 @@ function plRender() {
 
   $('plBody').innerHTML = PL.people.map(p => `
     <tr data-emp="${esc(p.id)}">
-      <td class="pl-name">${esc(p.name)}</td>
+      <td class="pl-name">${esc(p.name)}${window.ocIsOn && window.ocIsOn(p.id, p.name, PL.weekStart) ? ' <span class="oc-star" title="On call this week (Monday 7am to next Monday 7am)" aria-label="on call this week">*</span>' : ''}</td>
       ${dates.map(d => {
         const wk = isWeekend(d) ? ' weekend' : '';
         const ov = plOverlay(p, d);

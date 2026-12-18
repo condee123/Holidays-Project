@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=43">
-  <script src="assets/theme.js?v=43"></script>
+  <link rel="stylesheet" href="assets/style.css?v=44">
+  <script src="assets/theme.js?v=44"></script>
 </head>
 
 <body data-page="ad-perms">
@@ -170,16 +170,40 @@
         </table>
       </div>
     </section>
+    <section class="card">
+      <h2>Holiday approvals</h2>
+      <p class="lead">
+        Tick the people who can approve holiday requests, as well as administrators. They see the Approvals page,
+        the on-call clash banner and can approve or override on-call cover. They cannot change employees, allowances or settings.
+      </p>
+      <p id="hapNote" class="note" role="status" aria-live="polite"></p>
+      <div class="table-wrap">
+        <table class="stack">
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Team</th>
+              <th scope="col" class="chk">Tick</th>
+              <th scope="col"><span class="sr">Note</span></th>
+            </tr>
+          </thead>
+          <tbody id="hapRows">
+            <tr><td colspan="4" class="empty">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
   </main>
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=43"></script>
-  <script src="assets/app.js?v=43"></script>
-  <script src="assets/timesheet.js?v=43"></script>
-  <script src="assets/tools.js?v=43"></script>
-  <script src="assets/permissions.js?v=43"></script>
+  <script src="assets/config.js?v=44"></script>
+  <script src="assets/app.js?v=44"></script>
+  <script src="assets/oncall.js?v=44"></script>
+  <script src="assets/timesheet.js?v=44"></script>
+  <script src="assets/tools.js?v=44"></script>
+  <script src="assets/permissions.js?v=44"></script>
 </body>
 
 </html>

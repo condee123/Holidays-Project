@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=43">
-  <script src="assets/theme.js?v=43"></script>
+  <link rel="stylesheet" href="assets/style.css?v=44">
+  <script src="assets/theme.js?v=44"></script>
 </head>
 
 <body data-page="ad-tools">
@@ -207,14 +207,46 @@
       <p id="testNote" class="note" role="status" aria-live="polite"></p>
     </section>
 
+    <section class="card" id="ocCard">
+      <h2>On-call rota</h2>
+      <p class="lead">
+        The people who take turns to be on call outside working hours, one week each (Monday 7am to the next Monday 7am),
+        in the order below and round again. The first person has the week commencing the date shown.
+        The rota shows on every calendar and the planner marks who is on call.
+      </p>
+      <div class="form-grid">
+        <div>
+          <label for="ocStart">First week commencing (a Monday)</label>
+          <input id="ocStart" type="date">
+        </div>
+      </div>
+      <ol id="ocList" class="oc-list"></ol>
+      <div class="form-grid">
+        <div>
+          <label for="ocAdd">Add a person</label>
+          <select id="ocAdd"></select>
+        </div>
+        <div class="oc-addbtn"><button type="button" class="ghost" data-action="oca-add">Add to the rota</button></div>
+      </div>
+      <h3>The next eight weeks</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Week commencing</th><th scope="col">On call</th></tr></thead>
+          <tbody id="ocPreview"></tbody>
+        </table>
+      </div>
+      <button type="button" data-action="oca-save">Save the on-call rota</button>
+      <p id="ocNote" class="note" role="status" aria-live="polite"></p>
+    </section>
   </main>
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=43"></script>
-  <script src="assets/app.js?v=43"></script>
-  <script src="assets/clock.js?v=43"></script>
+  <script src="assets/config.js?v=44"></script>
+  <script src="assets/app.js?v=44"></script>
+  <script src="assets/oncall.js?v=44"></script>
+  <script src="assets/clock.js?v=44"></script>
 </body>
 
 </html>

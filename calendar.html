@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=43">
-  <script src="assets/theme.js?v=43"></script>
+  <link rel="stylesheet" href="assets/style.css?v=44">
+  <script src="assets/theme.js?v=44"></script>
 </head>
 
 <body data-page="calendar">
@@ -52,6 +52,7 @@
           <span><i class="swatch" style="background:var(--warn-bg)"></i>Bank holiday</span>
           <span><i class="swatch" style="background:var(--danger-bg)"></i>Company shutdown</span>
           <span><i class="swatch unpaid"></i>Unpaid day (entitlement used up)</span>
+          <span><i class="swatch oc-sw"></i>On call (Mon 7am to Mon 7am)</span>
         </p>
       </section>
 
@@ -101,6 +102,7 @@
         <span><i class="swatch" style="background:var(--team1)"></i>Team 1 off</span>
         <span><i class="swatch" style="background:var(--team2)"></i>Team 2 off</span>
         <span><i class="swatch" style="background:var(--warn-bg)"></i>Bank holiday</span>
+        <span><i class="swatch oc-sw"></i>On call</span>
       </p>
     </div>
   </main>
@@ -108,8 +110,9 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=43"></script>
-  <script src="assets/app.js?v=43"></script>
+  <script src="assets/config.js?v=44"></script>
+  <script src="assets/app.js?v=44"></script>
+  <script src="assets/oncall.js?v=44"></script>
 </body>
 
 </html>

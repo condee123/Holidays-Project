@@ -39,6 +39,11 @@ service cloud.firestore {
     function isClockApprover() { return isStaff() && get(profilePath(me())).data.get('clockApprove', false) == true; }
     function isClockStaff() { return isAdmin() || isClockEntry() || isClockApprover(); }
 
+    // Holiday approvers: people an administrator has ticked on the Permissions page (profiles.holidayApprover).
+    // They can read the employees and decide holiday requests, like an administrator, but nothing else.
+    function isHolidayApprover() { return isStaff() && get(profilePath(me())).data.get('holidayApprover', false) == true; }
+    function isHolidayStaff() { return isAdmin() || isHolidayApprover(); }
+
     function employeeDoc(id) { return get(/databases/$(database)/documents/employees/$(id)).data; }
 
     // profiles/{uid}
@@ -72,19 +77,19 @@ service cloud.firestore {
 
     // employees/{id}: own record readable; admins manage all
     match /employees/{id} {
-      allow read: if signedIn() && (resource.data.userId == me() || isAdmin() || isTsEditor() || isClockStaff());
+      allow read: if signedIn() && (resource.data.userId == me() || isAdmin() || isTsEditor() || isClockStaff() || isHolidayApprover());
       allow write: if isAdmin();
     }
 
     // holidayRequests/{id}: private to owner + admins
     match /holidayRequests/{id} {
-      allow read: if signedIn() && (resource.data.userId == me() || isAdmin());
+      allow read: if signedIn() && (resource.data.userId == me() || isHolidayStaff());
       allow create: if isStaff()
         && request.resource.data.userId == me()
         && request.resource.data.status == 'pending'
         && request.resource.data.days > 0
         && employeeDoc(request.resource.data.employeeId).userId == me();
-      allow update: if isAdmin()
+      allow update: if isHolidayStaff()
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['status', 'reviewedAt', 'reviewedBy', 'adminNote']);
       allow delete: if isAdmin();   // clearing trial data / removing a leaver
@@ -92,7 +97,7 @@ service cloud.firestore {
 
     // holidayLog/{id}: admin-entered leave/sickness records; employees can read their own
     match /holidayLog/{id} {
-      allow read: if signedIn() && (resource.data.userId == me() || isAdmin());
+      allow read: if signedIn() && (resource.data.userId == me() || isHolidayStaff());
       allow write: if isAdmin();
     }
 
@@ -105,7 +110,28 @@ service cloud.firestore {
         && request.resource.data.initials == employeeDoc(request.resource.data.employeeId).initials
         && getAfter(/databases/$(database)/documents/holidayRequests/$(id)).data.employeeId
              == request.resource.data.employeeId;
-      allow update, delete: if isAdmin();
+      allow update, delete: if isHolidayStaff();
+    }
+
+    // onCallCover/{requestId_weekStart}: who covers an on-call week while its owner is on holiday (or swaps a week).
+    // Visible to all staff (names and dates only, so every calendar can show who is really on call).
+    // The person booking the holiday creates them; the person asked to cover accepts or declines (and acknowledges an
+    // administrator's change); administrators and holiday approvers can change or remove any.
+    match /onCallCover/{id} {
+      allow read: if isStaff();
+      allow create: if isHolidayStaff()
+        || (isStaff()
+            && request.resource.data.requesterUserId == me()
+            && request.resource.data.status in ['pending', 'unassigned']
+            && getAfter(/databases/$(database)/documents/holidayRequests/$(request.resource.data.requestId)).data.userId == me());
+      allow update: if isHolidayStaff()
+        || (isStaff() && resource.data.get('responderUserId', '') == me() && resource.data.status == 'pending'
+            && request.resource.data.status in ['accepted', 'declined']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'respondedAt']))
+        || (isStaff() && resource.data.get('responderUserId', '') == me() && resource.data.status == 'overridden'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ack']));
+      allow delete: if isHolidayStaff()
+        || (isStaff() && resource.data.requesterUserId == me() && resource.data.status in ['pending', 'declined', 'unassigned']);
     }
 
     // timesheets/{uid_weekStart}: one document per employee per week.
@@ -166,14 +192,14 @@ service cloud.firestore {
     // birthdayUse/{uid_year}: one birthday day per employee per holiday year.
     // The document id makes a second use impossible: creating an existing id is blocked.
     match /birthdayUse/{id} {
-      allow read: if signedIn() && (resource.data.userId == me() || isAdmin());
+      allow read: if signedIn() && (resource.data.userId == me() || isHolidayStaff());
       allow create: if isStaff()
         && request.resource.data.userId == me()
         && id == me() + '_' + string(request.resource.data.year)
         && getAfter(/databases/$(database)/documents/holidayRequests/$(request.resource.data.requestId)).data.userId
              == me();
       allow update: if false;
-      allow delete: if isAdmin();
+      allow delete: if isHolidayStaff();   // a rejected request frees the birthday day again
     }
 
     // toolRequests: an employee asks for a tool and pays it back weekly.

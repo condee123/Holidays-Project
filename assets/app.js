@@ -45,7 +45,7 @@ async function withRetry(fn, tries = 3) {
 }
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '43';
+const APP_VERSION = '44';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -464,6 +464,8 @@ async function guard(opts = {}) {
   if (opts.toolAdmin && p.role !== 'admin' && p.toolAdmin !== true) { location.href = 'home.html'; return; }
   // Clock cards: administrators and the people nominated to enter or approve them
   if (opts.clock && p.role !== 'admin' && p.clockEntry !== true && p.clockApprove !== true) { location.href = 'home.html'; return; }
+  // Holiday approvals: administrators, plus people an administrator has ticked on the Permissions page
+  if (opts.holidayStaff && p.role !== 'admin' && p.holidayApprover !== true) { location.href = homeFor(p.role); return; }
   if (opts.admin && p.role !== 'admin') { location.href = /^(ts|pl|tl|ad|ck)-/.test(page || '') ? landingFor(p.role) : homeFor(p.role); return; }
 
   let emp;
@@ -479,7 +481,9 @@ async function guard(opts = {}) {
   if (realProfile.role === 'admin') mountViewAs(realDb, viewing);
   if (p.role === 'admin') keepNameListFresh();
   hideLoading();
-  return { user: viewing || dataUid !== user.uid ? { ...user, uid } : user, p, emp, viewing: !!viewing };
+  const session = { user: viewing || dataUid !== user.uid ? { ...user, uid } : user, p, emp, viewing: !!viewing };
+  if (window.ONCALL_HOOK) window.ONCALL_HOOK(session);   // on-call banners (assets/oncall.js)
+  return session;
 }
 
 /* ---------- view as (admin only) ---------- */
@@ -587,6 +591,7 @@ function buildNav(p, emp) {
     if (brand) { brand.textContent = admin ? 'Weekly Planner · Admin' : 'Weekly Planner'; brand.href = 'home.html'; }
   } else {
     if (admin) links.push(['admin.html', 'Approvals'], ['employees.html', 'Employees'], ['holiday-log.html', 'Holiday log']);
+    else if (p.holidayApprover === true) links.push(['admin.html', 'Approvals']);
     if (!admin || emp) links.push(['employee.html', 'My holidays']);
     links.push(['calendar.html', 'Calendar']);
     if (brand) { brand.textContent = admin ? 'Holiday Tracker · Admin' : 'Holiday Tracker'; brand.href = 'home.html'; }
@@ -1119,7 +1124,9 @@ async function initEmployee() {
       box.innerHTML = esc(box.textContent) + warn.map(w => `<br><b>${esc(w)}</b>`).join('');
     }
   };
-  ['start', 'end', 'kind', 'birthday'].forEach(id => { $(id).onchange = preview; });
+  // On-call: a warning, and a box to say who covers, when the holiday falls in the person's own on-call week (assets/oncall.js)
+  const oc = window.ocMount ? await window.ocMount(e, s, rota, set) : null;
+  ['start', 'end', 'kind', 'birthday'].forEach(id => { $(id).onchange = () => { preview(); if (oc) oc.update(calc()); }; });
 
   $('request').onsubmit = async ev => {
     ev.preventDefault();
@@ -1130,6 +1137,11 @@ async function initEmployee() {
     if (cb.checked && (c.k !== 'FULL' || c.days < 1)) return say('note', 'Your birthday day must be part of a full-day request.', 'error');
     const clash = reqs.some(r => r.status !== 'rejected' && r.startDate <= c.b && r.endDate >= c.a && (r.session === 'FULL' || c.k === 'FULL' || r.session === c.k));
     if (clash) return say('note', 'You already have a request covering those dates.', 'error');
+    if (oc) {
+      await oc.sync(c);
+      const ocErr = oc.validate();
+      if (ocErr) return say('note', ocErr, 'error');
+    }
     const warn = unpaidFor(c);
     if (warn.length && !confirm(warn.join('\n\n') + '\n\nDo you still want to send this request?')) return;
 
@@ -1144,6 +1156,7 @@ async function initEmployee() {
         data.birthdayKey = `${s.user.uid}_${year}`;
         batch.set(db.collection('birthdayUse').doc(data.birthdayKey), { userId: s.user.uid, employeeId: e.id, year, requestId: ref.id, createdAt: TS() });
       }
+      if (oc) { const weeks = oc.write(batch, ref.id, c); if (weeks.length) data.onCallWeeks = weeks; }
       batch.set(ref, data);
       // Minimal public record for the shared calendar (initials + dates only)
       const alloc = c.deduct > 0 ? allocateLeave([...t.items, { key: 'new', date: c.a, days: c.deduct }], t.pool).new : { unpaid: 0 };
@@ -1165,7 +1178,7 @@ let NAMES = {};
 let DIRNAMES = {};   // employee id -> full name, from the public sign-in name list (used where the employee records are private)
 
 async function initAdmin() {
-  const s = await guard({ admin: true });
+  const s = await guard({ holidayStaff: true });
   if (!s) return;
   await setupCalendar();
   await loadQueue();
@@ -1207,23 +1220,26 @@ async function loadQueue() {
       Object.entries(t.alloc).forEach(([k, a]) => { unpaidOf[k] = a.unpaid; });
     });
 
+    if (window.ocCfg) await window.ocCfg();
+    const ocCovers = window.ocCoversFor ? await window.ocCoversFor(rows.map(r => r.id)) : {};
     syncCalendarMarks(entries, emp, unpaidOf, set, rota).catch(err => console.warn('Calendar unpaid marks not updated:', err.message));
 
     $('pending').innerHTML = rows.length ? rows.map(x => {
       const others = entries.filter(en => en.id !== x.id && en.startDate <= x.endDate && en.endDate >= x.startDate)
         .map(en => `${esc(NAMES[en.employeeId] || en.initials)}${en.status === 'pending' ? ' <small>(pending)</small>' : ''}`);
+      const oc = window.ocQueueExtra ? window.ocQueueExtra(x, ocCovers[x.id]) : { html: '', ok: true };
       return `
       <tr>
         <td>${esc(emp[x.employeeId]?.displayName || 'Unknown')}<br><small>${esc(emp[x.employeeId]?.team || '')}</small></td>
         <td>
           <button type="button" class="linkbtn" data-action="cal-goto" data-date="${esc(x.startDate)}">${esc(dateGB(x.startDate))}${x.endDate !== x.startDate ? ' – ' + esc(dateGB(x.endDate)) : ''}</button>
-          ${x.session !== 'FULL' ? esc(x.session) : ''}
+          ${x.session !== 'FULL' ? esc(x.session) : ''}${oc.html}
         </td>
         <td>${fmt(x.days)}${x.birthday ? '<br><small>incl. birthday day</small>' : ''}${unpaidOf[x.id] > 0 ? `<br><small class="unpaid">${fmt(unpaidOf[x.id])} unpaid</small>` : ''}</td>
         <td>${esc(x.reason)}</td>
         <td>${others.length ? others.join('<br>') : '<small>Nobody else</small>'}</td>
         <td>
-          <button type="button" class="small" data-action="approve" data-id="${esc(x.id)}">Approve</button>
+          ${oc.ok ? `<button type="button" class="small" data-action="approve" data-id="${esc(x.id)}">Approve</button>` : `<button type="button" class="small" disabled title="Waiting for the on-call cover to be accepted">Approve</button> <button type="button" class="small ghost" data-action="oc-force" data-id="${esc(x.id)}">Approve anyway</button>`}
           <button type="button" class="small red" data-action="reject" data-id="${esc(x.id)}">Reject</button>
         </td>
       </tr>`;
@@ -1270,6 +1286,7 @@ async function review(id, status) {
     if (status === 'approved') batch.update(cal, { status: 'approved' }); else batch.delete(cal);
     // A rejected request frees the employee's birthday day again
     if (status === 'rejected' && req.birthdayKey) batch.delete(db.collection('birthdayUse').doc(req.birthdayKey));
+    if (status === 'rejected' && window.ocDropFor) await window.ocDropFor(id, batch);   // its on-call cover requests go too
     await batch.commit();
     say('note', 'Request ' + status + '.', 'ok');
   } catch (err) { say('note', err.message, 'error'); }
@@ -1836,7 +1853,8 @@ function monthCells(y, m, entries, rota, set) {
     const shut = inShutdown(k, set);
     const cls = ['day', isWeekend(k) ? 'off' : '', r.bankHoliday ? 'bank' : '', shut ? 'shut' : ''].filter(Boolean).join(' ');
 
-    if (isWeekend(k)) { html += `<div class="${cls}"><b>${d}</b></div>`; continue; }
+    const oncall = window.ocChip ? window.ocChip(k) : '';   // who is on call (assets/oncall.js)
+    if (isWeekend(k)) { html += `<div class="${cls}"><b>${d}</b>${oncall ? `<div>${window.ocChip(k, true)}</div>` : ''}</div>`; continue; }
 
     let tags = '';
     if (!r.bankHoliday && !shut) {
@@ -1854,7 +1872,7 @@ function monthCells(y, m, entries, rota, set) {
       }).join('');
 
     // The date and the T1 / T2 off tags share one line
-    html += `<div class="${cls}"><div class="dh"><b>${d}</b>${tags}</div>${r.bankHoliday ? `<small>${esc(r.label)}</small>` : ''}<div>${chips}</div></div>`;
+    html += `<div class="${cls}"><div class="dh"><b>${d}</b>${tags}</div>${r.bankHoliday ? `<small>${esc(r.label)}</small>` : ''}<div>${chips}</div>${oncall ? `<div>${oncall}</div>` : ''}</div>`;
   }
   return html;
 }
@@ -1871,6 +1889,7 @@ async function loadRange(fIso, lIso, noteId) {
       memo('directory', async () => { try { const dir = await db.collection('loginDirectory').get(); return Object.fromEntries(dir.docs.map(d => [d.id, d.data().displayName])); } catch (_) { return null; } })
     ]);
     if (names) DIRNAMES = names;   // names are optional: initials still show without them
+    if (window.ocLoad) await window.ocLoad(fIso, lIso);   // on-call rota and swaps (assets/oncall.js)
     say(noteId, '');
     return { ok: true, entries: es.docs.map(d => d.data()).filter(x => x.endDate >= fIso), rota };
   } catch (err) {

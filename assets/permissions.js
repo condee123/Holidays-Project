@@ -10,7 +10,7 @@ async function initPermissions() {
   if (!s) return;
   window._me = s.user.uid;
   bindEditorRows();
-  await Promise.all([renderAdmins(), renderEditors(), renderGuests(), renderToolManagers(), renderClockPeople('clockEntry', 'ckeRows', 'ckeNote', 'enter clock cards'), renderClockPeople('clockApprove', 'ckaRows', 'ckaNote', 'approve clock cards')]);
+  await Promise.all([renderAdmins(), renderEditors(), renderGuests(), renderToolManagers(), renderClockPeople('clockEntry', 'ckeRows', 'ckeNote', 'enter clock cards'), renderClockPeople('clockApprove', 'ckaRows', 'ckaNote', 'approve clock cards'), renderClockPeople('holidayApprover', 'hapRows', 'hapNote', 'approve holidays')]);
 }
 
 async function renderAdmins() {
@@ -34,7 +34,7 @@ async function renderAdmins() {
       try {
         await db.collection('profiles').doc(el.dataset.adm).update({ role });
         say('admNote', `${el.dataset.name} is now ${role === 'admin' ? 'an administrator' : 'an employee'}.`, 'ok');
-        await Promise.all([renderAdmins(), renderEditors(), renderGuests(), renderToolManagers(), renderClockPeople('clockEntry', 'ckeRows', 'ckeNote', 'enter clock cards'), renderClockPeople('clockApprove', 'ckaRows', 'ckaNote', 'approve clock cards')]);
+        await Promise.all([renderAdmins(), renderEditors(), renderGuests(), renderToolManagers(), renderClockPeople('clockEntry', 'ckeRows', 'ckeNote', 'enter clock cards'), renderClockPeople('clockApprove', 'ckaRows', 'ckaNote', 'approve clock cards'), renderClockPeople('holidayApprover', 'hapRows', 'hapNote', 'approve holidays')]);
       } catch (err) { el.checked = !el.checked; say('admNote', 'Could not save: ' + (err.code || err.message), 'error'); reportError(err, 'Changing role'); }
     };
   } catch (err) {
