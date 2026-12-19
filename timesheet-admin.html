@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=45">
-  <script src="assets/theme.js?v=45"></script>
+  <link rel="stylesheet" href="assets/style.css?v=46">
+  <script src="assets/theme.js?v=46"></script>
 </head>
 
 <body data-page="ts-admin">
@@ -60,7 +60,7 @@
       <section class="card" id="fmCard">
         <h2>Export for FileMaker</h2>
         <p class="lead">
-          Downloads one line for every job on the timesheets between the two dates, with just the columns FileMaker's Time Log table needs: Employee, Job Number, Date, Single Time Hours, Time &amp; Half Hours and Double Time Hours. For now all of a job's hours go in Single Time Hours until the split rules are decided.
+          Downloads one line for every job on the timesheets between the two dates, with just the columns FileMaker's Time Log table needs: Employee, Job Number, Date, Single Time Hours, Time &amp; Half Hours and Double Time Hours. The hours come from the <a href="hours-split.html">Hours split</a> page, so only weeks marked ready there are exported.
           Workshop lines, and lines with no job number or no start/finish time, are left out and listed below the button.
           To try the export without real timesheets, use the <a href="timesheet-export-test.html">export test page</a>.
         </p>
@@ -82,6 +82,7 @@
           </div>
         </div>
         <label class="check"><input type="checkbox" id="fmApproved" checked> Only jobs that have been approved</label>
+        <label class="check"><input type="checkbox" id="fmMark" checked> Mark the weeks in this file as exported</label>
         <div class="toolbar">
           <button type="button" data-action="tsx-export">Export for FileMaker</button>
         </div>
@@ -170,11 +171,11 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=45"></script>
-  <script src="assets/app.js?v=45"></script>
-  <script src="assets/oncall.js?v=45"></script>
-  <script src="assets/timesheet.js?v=45"></script>
-  <script src="assets/tsexport.js?v=45"></script>
+  <script src="assets/config.js?v=46"></script>
+  <script src="assets/app.js?v=46"></script>
+  <script src="assets/oncall.js?v=46"></script>
+  <script src="assets/timesheet.js?v=46"></script>
+  <script src="assets/tsexport.js?v=46"></script>
 </body>
 
 </html>

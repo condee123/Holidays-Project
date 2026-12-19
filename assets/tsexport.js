@@ -24,26 +24,28 @@ const TSX_COLUMNS = [
 const tsxDate = d => { const [y, m, dd] = d.split('-'); return `${dd}/${m}/${y}`; };   // 23/12/2026, the same as the FileMaker export
 const tsxNum = n => (n > 0 ? String(Math.round(n * 100) / 100) : '');
 
-// HOW A TIMESHEET JOB IS SPLIT INTO SINGLE / TIME & HALF / DOUBLE TIME.
-// Not decided yet. For now every job's hours go in Single Time Hours. When the rules are decided, change only this function.
-function tsxSplit(job) {
-  return { single: jobHours(job), half: 0, double: 0 };
-}
-
 // Lines for the export. Returns { rows, skipped: [text], timesheets }.
 // onlyApproved: leave out jobs that have not been ticked as approved.
 function tsxBuild(entries, onlyApproved) {
   const items = [];
   const skipped = [];
   entries.forEach(en => {
+    const sp = en.split;
+    if (!sp || (sp.status !== 'ready' && sp.status !== 'exported')) {
+      if (Object.values(normDays(en.days, en.weekStart)).some(d => d.jobs.some(jobHasData))) skipped.push(`${en.employee}, week of ${tsxDate(en.weekStart)}: hours not split and marked ready yet`);
+      return;
+    }
     const days = normDays(en.days, en.weekStart);
     Object.keys(days).sort().forEach(date => {
-      days[date].jobs.filter(jobHasData).forEach(j => {
+      days[date].jobs.forEach((j, i) => {
+        if (!jobHasData(j)) return;
         const label = `${en.employee}, ${tsxDate(date)}${j.jobNo ? ', job ' + j.jobNo : j.workshop ? ', workshop' : ''}`;
         if (onlyApproved && !j.approved) { skipped.push(`${label}: not approved yet`); return; }
         if (j.workshop || !j.jobNo) { skipped.push(`${label}: no job number`); return; }
         if (!j.from || !j.to) { skipped.push(`${label}: start or finish time missing`); return; }
-        items.push({ employee: en.employee, date, jobNo: j.jobNo, ...tsxSplit(j) });
+        const l = sp.lines && sp.lines[date + '_' + i];
+        if (!l || String(l.jobNo) !== String(j.jobNo) || Math.abs(l.hours - jobHours(j)) > 0.005) { skipped.push(`${label}: timesheet changed after the hours were split`); return; }
+        items.push({ employee: en.employee, date, jobNo: j.jobNo, single: l.single, half: l.half, double: l.double, uid: en.userId, week: en.weekStart });
       });
     });
   });
@@ -54,7 +56,7 @@ function tsxBuild(entries, onlyApproved) {
 function tsxFinish(items, skipped, timesheets) {
   const rows = items.map(i => ({
     employee: i.employee, jobNo: String(i.jobNo).trim(), date: tsxDate(i.date),
-    single: tsxNum(i.single), half: tsxNum(i.half), double: tsxNum(i.double), _sort: i.date + '|' + i.employee + '|' + i.jobNo
+    single: tsxNum(i.single), half: tsxNum(i.half), double: tsxNum(i.double), _uid: i.uid, _week: i.week, _sort: i.date + '|' + i.employee + '|' + i.jobNo
   }));
   rows.sort((a, b) => a._sort.localeCompare(b._sort));
   return { rows, skipped, timesheets };
@@ -102,17 +104,27 @@ async function tsxExport() {
   const fmt = $('fmFormat').value, onlyApproved = $('fmApproved').checked;
   say('fmNote', 'Collecting the timesheets…');
   try {
-    const [ts, es] = await Promise.all([
+    const [ts, es, sp] = await Promise.all([
       db.collection('timesheets').where('weekStart', '>=', from).where('weekStart', '<=', to).get(),
-      db.collection('employees').get()
+      db.collection('employees').get(),
+      db.collection('hoursSplit').where('weekStart', '>=', from).where('weekStart', '<=', to).get()
     ]);
+    const splits = {};
+    sp.docs.forEach(d => { splits[d.id] = d.data(); });
     const names = {};
     es.docs.forEach(d => { const e = normEmp(d.id, d.data()); if (e.userId) names[e.userId] = e.displayName; });
-    const entries = ts.docs.map(d => d.data()).map(t => ({ employee: names[t.userId] || 'Unknown', weekStart: t.weekStart, days: t.days }));
+    const entries = ts.docs.map(d => d.data()).map(t => ({ employee: names[t.userId] || 'Unknown', weekStart: t.weekStart, days: t.days, split: splits[t.userId + '_' + t.weekStart] || null, userId: t.userId }));
     const out = tsxBuild(entries, onlyApproved);
     if (!out.rows.length) return say('fmNote', `Nothing to export: ${out.timesheets} timesheet${out.timesheets === 1 ? '' : 's'} found for these dates but no lines qualify. ${tsxSkipText(out.skipped)}`, 'error');
     tsxDownload(tsxText(out.rows, fmt), fmt, `FileMaker export ${from} to ${to}`);
-    say('fmNote', `Downloaded ${out.rows.length} line${out.rows.length === 1 ? '' : 's'} from ${out.timesheets} timesheet${out.timesheets === 1 ? '' : 's'}. ${tsxSkipText(out.skipped)}`, 'ok');
+    let marked = 0;
+    if ($('fmMark').checked) {
+      const used = new Set(out.rows.map(r => r._uid + '_' + r._week));
+      const batch = db.batch();
+      entries.forEach(en => { const id = en.userId + '_' + en.weekStart; if (used.has(id) && en.split && en.split.status === 'ready') { batch.update(db.collection('hoursSplit').doc(id), { status: 'exported', exportedAt: TS() }); marked++; } });
+      if (marked) await batch.commit();
+    }
+    say('fmNote', `Downloaded ${out.rows.length} line${out.rows.length === 1 ? '' : 's'} from ${out.timesheets} timesheet${out.timesheets === 1 ? '' : 's'}.${marked ? ' ' + marked + ' week' + (marked === 1 ? '' : 's') + ' marked as exported.' : ''} ${tsxSkipText(out.skipped)}`, 'ok');
   } catch (err) { say('fmNote', 'Could not export: ' + (err.code || err.message), 'error'); reportError(err, 'FileMaker export'); }
 }
 

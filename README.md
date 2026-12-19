@@ -1,3 +1,11 @@
+# Version 46: Hours split page (1x, 1.5x, 2x) before the FileMaker export
+* **New admin-only page "Hours split"** (Timesheet Log menu). For the chosen week it lists every approved timesheet, with each job's hours split into **1x, 1.5x and 2x**. The rules suggest the split; change any box and the row is highlighted. The three boxes must add up to the job's hours. **Mark ready for export** per person, or **Mark every week ready**. "Apply the rules again" puts the suggestions back.
+* **Rules used:** inside the team's standard hours (from Teams and hours) = 1x; outside standard hours before midnight = 1.5x; time after midnight on a shift that runs over midnight = 2x; Saturday = 1.5x; Sunday = 2x; bank holiday = 2x; a day a rota team (Team 1/2) is off has no standard hours so it is 1.5x. To change a rule, edit `hsSuggest` in `assets/hourssplit.js`.
+* **Call outs** are flagged and counted (£100 each) on the Hours split page. They are not exported until we know how FileMaker holds them.
+* **Export for FileMaker** now takes the hours from the Hours split page: only weeks marked ready are exported, and the file's Single, Time & Half and Double columns are filled from the boxes. New tick box "Mark the weeks in this file as exported" (on by default); exported weeks show as Exported and can be reopened. The Export test page is unchanged.
+* **Needs the new `firestore.rules` published** (new `hoursSplit` collection, admins only).
+* New file `assets/hourssplit.js` and new page `hours-split.html`.
+
 # Version 45: Export for FileMaker, and an export test page
 * **Export for FileMaker** card on **Review timesheets**: choose the dates, file type (CSV or tab separated) and whether to include only approved jobs, then download. It exports only the fields the FileMaker "Time Log" table needs: Employee, Job Number, Date (dd/mm/yyyy), Single Time Hours, Time & Half Hours, Double Time Hours. FileMaker calculates the rest.
 * **The split into single / time & half / double is not decided yet.** For now each job's hours (Finish minus Start, past midnight counted) go in Single Time Hours and the other two are blank. When the rules are agreed only the `tsxSplit` function in `assets/tsexport.js` needs changing.

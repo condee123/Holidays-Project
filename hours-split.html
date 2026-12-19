@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en-GB">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hours split</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="assets/style.css?v=46">
+  <script src="assets/theme.js?v=46"></script>
+</head>
+
+<body data-page="ts-split">
+  <header class="topbar">
+    <a class="brand" href="home.html">Timesheet Log · Admin</a>
+    <nav id="nav" aria-label="Main"></nav>
+  </header>
+
+  <main>
+    <h1>Hours split</h1>
+
+    <section class="card">
+      <div class="week-head">
+        <button type="button" class="ghost" data-action="ts-prev" aria-label="Previous week">←</button>
+        <div class="week-title">
+          <strong id="weekTitle"></strong>
+          <div id="weekSub" class="lead"></div>
+        </div>
+        <button type="button" class="ghost" data-action="ts-next" aria-label="Next week">→</button>
+        <button type="button" class="ghost small" data-action="ts-now">This week</button>
+      </div>
+    </section>
+
+    <p id="hsMsg" class="note" role="status" aria-live="polite"></p>
+
+    <section class="card">
+      <h2>How the hours are suggested</h2>
+      <p class="lead">
+        Once a timesheet is approved, every job is split into 1x, 1.5x and 2x time using these rules.
+        You can change any box. The three boxes must add up to the job's hours before a week can be marked ready.
+        Changed rows are highlighted. Only weeks marked ready are sent by "Export for FileMaker".
+      </p>
+      <div id="hsRules"></div>
+    </section>
+
+    <section class="card">
+      <p id="hsSummary" class="summary"></p>
+      <p id="hsPending" class="lead"></p>
+      <div class="toolbar" id="hsAllBar" hidden>
+        <button type="button" data-action="hs-all-ready">Mark every week ready</button>
+        <button type="button" class="ghost" data-action="hs-all-rules">Apply the rules to every week not yet ready</button>
+      </div>
+    </section>
+
+    <div id="hsRows"></div>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="assets/config.js?v=46"></script>
+  <script src="assets/app.js?v=46"></script>
+  <script src="assets/oncall.js?v=46"></script>
+  <script src="assets/timesheet.js?v=46"></script>
+  <script src="assets/hourssplit.js?v=46"></script>
+</body>
+
+</html>

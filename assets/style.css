@@ -1052,3 +1052,15 @@ body.tv .tv-months.cols-4 .oc { font-size: .6rem; padding: 0 5px; }
 :root[data-theme="light"] .oc-q.good { background: #DDF5E6; border-color: #34A872; }
 .day.off .oc i { display: none; }
 .day .oc { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+/* Hours split (version 46) */
+.hs-rules { margin: 0 0 12px; padding-left: 18px; }
+.hs-rules li { margin: 3px 0; }
+.hs-emp h2 small { font-weight: 400; color: var(--muted, #8a93a6); font-size: .7em; margin-left: 6px; }
+.hs-table input.hs-box { width: 5.2em; min-width: 0; padding: 4px 6px; text-align: right; }
+.hs-table tr.hs-changed td { background: rgba(240, 170, 60, .14); }
+.hs-table tfoot td { border-top: 1px solid var(--line, rgba(128, 128, 128, .35)); }
+.hs-table .ok { color: var(--ok, #3fb37f); }
+.hs-table .bad { color: var(--bad, #e5645a); }
+.hs-left { margin-top: 8px; }
+:root[data-theme="light"] .hs-table tr.hs-changed td { background: #fff3d6; }

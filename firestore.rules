@@ -159,6 +159,11 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // hoursSplit/{userId_weekStart}: the 1x / 1.5x / 2x split of an approved timesheet. Admins only.
+    match /hoursSplit/{id} {
+      allow read, write: if isAdmin();
+    }
+
     // timesheetLog/{id}: every change an admin makes to a submitted timesheet. Append-only;
     // the employee it belongs to can read it, admins can read and add to it.
     match /timesheetLog/{id} {
