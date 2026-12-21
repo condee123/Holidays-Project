@@ -10,6 +10,7 @@ const PERM_FLAGS = [
   ['toolAdmin', 'Tool request manager'],
   ['clockEntry', 'Enter clock cards'],
   ['clockApprove', 'Approve clock cards'],
+  ['payrollExport', 'Export for Sage'],
   ['holidayApprover', 'Approve holidays'],
   ['hoursSplit', 'Hours split'],
   ['hoursCheck', 'Check hours']
@@ -34,7 +35,7 @@ async function renderPermissions() {
       .map(e => ({ uid: e.userId, name: e.displayName || e.id, team: e.team || '', p: prof[e.userId] }))
       .sort((a, b) => String(a.name).localeCompare(String(b.name)));
   } catch (err) {
-    $('permRows').innerHTML = `<tr><td colspan="9" class="note--error">Could not load the list: ${esc(err.code || err.message)}</td></tr>`;
+    $('permRows').innerHTML = `<tr><td colspan="10" class="note--error">Could not load the list: ${esc(err.code || err.message)}</td></tr>`;
     reportError(err, 'Permissions');
     return;
   }
@@ -56,7 +57,7 @@ function paintPermissions() {
       ${isAdmin ? box(x, 'timesheetEdit', x.p.timesheetEdit !== false, lastEditor, 'Edit timesheets', lastEditor ? 'At least one administrator must be able to edit timesheets' : '') : box(x, 'timesheetEditor', x.p.timesheetEditor === true, false, 'Edit timesheets', '')}
       ${PERM_FLAGS.map(([flag, label]) => box(x, flag, isAdmin || x.p[flag] === true, isAdmin, label, isAdmin ? 'Administrators always can' : '')).join('')}
     </tr>`;
-  }).join('') || '<tr><td colspan="9" class="empty">No employees found.</td></tr>';
+  }).join('') || '<tr><td colspan="10" class="empty">No employees found.</td></tr>';
 }
 
 async function permChanged(ev) {

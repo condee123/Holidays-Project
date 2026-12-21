@@ -45,6 +45,9 @@ service cloud.firestore {
     function isHoursSplit() { return isStaff() && get(profilePath(me())).data.get('hoursSplit', false) == true; }
     function isHoursCheck() { return isStaff() && get(profilePath(me())).data.get('hoursCheck', false) == true; }
 
+    // Payroll export: people ticked on the Permissions page (profiles.payrollExport) can read the clock cards to export them
+    function isPayroll() { return isStaff() && get(profilePath(me())).data.get('payrollExport', false) == true; }
+
     function isHolidayApprover() { return isStaff() && get(profilePath(me())).data.get('holidayApprover', false) == true; }
     function isHolidayStaff() { return isAdmin() || isHolidayApprover(); }
 
@@ -81,7 +84,7 @@ service cloud.firestore {
 
     // employees/{id}: own record readable; admins manage all
     match /employees/{id} {
-      allow read: if signedIn() && (resource.data.userId == me() || isAdmin() || isTsEditor() || isClockStaff() || isHolidayApprover() || isHoursSplit() || isHoursCheck());
+      allow read: if signedIn() && (resource.data.userId == me() || isAdmin() || isTsEditor() || isClockStaff() || isHolidayApprover() || isHoursSplit() || isHoursCheck() || isPayroll());
       allow write: if isAdmin();
     }
 
@@ -235,7 +238,7 @@ service cloud.firestore {
     // clockCards/{employeeId_weekStart}: one per person per week.
     // Entering people save the times (not overrides or approval); approvers change status, overrides and the log; admins can do everything.
     match /clockCards/{id} {
-      allow read: if signedIn() && (resource.data.userId == me() || isClockStaff() || isHoursCheck());
+      allow read: if signedIn() && (resource.data.userId == me() || isClockStaff() || isHoursCheck() || isPayroll());
       allow create: if isAdmin() || (isClockEntry() && isClockApprover())
         || (isClockEntry() && request.resource.data.status in ['draft', 'entered']
             && !request.resource.data.keys().hasAny(['override', 'log', 'approvedBy', 'approvedAt', 'extraApproved']));

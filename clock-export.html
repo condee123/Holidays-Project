@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en-GB">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Export for Sage</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="assets/style.css?v=50">
+  <script src="assets/theme.js?v=50"></script>
+</head>
+
+<body data-page="ck-export">
+  <header class="topbar">
+    <a class="brand" href="home.html">Clock Cards</a>
+    <nav id="nav" aria-label="Main"></nav>
+  </header>
+
+  <main>
+    <h1>Export for Sage Payroll</h1>
+    <p class="lead">
+      One line per employee: their name and the hours to pay at 1x, 1.5x and 2x, added up from the <b>approved</b> clock cards for the dates below.
+      If someone's hours were changed by hand on a clock card, the changed figure is used. Clock cards that are not approved yet are left out and listed.
+    </p>
+
+    <section class="card">
+      <h2>What will be exported</h2>
+      <div class="form-grid">
+        <div>
+          <label for="sgFrom">From the week containing</label>
+          <input id="sgFrom" type="date">
+        </div>
+        <div>
+          <label for="sgTo">Up to and including</label>
+          <input id="sgTo" type="date">
+        </div>
+        <div>
+          <label for="sgPay">Who is paid</label>
+          <select id="sgPay">
+            <option value="all">Everyone</option>
+            <option value="weekly">Weekly paid</option>
+            <option value="monthly">Monthly paid</option>
+          </select>
+        </div>
+        <div>
+          <label for="sgFormat">File type</label>
+          <select id="sgFormat">
+            <option value="csv">CSV (comma separated, opens in Excel)</option>
+            <option value="tab">Tab separated</option>
+          </select>
+        </div>
+      </div>
+      <p id="sgTotals" class="lead"></p>
+      <p id="sgNote" class="note" role="status" aria-live="polite"></p>
+      <div class="table-wrap">
+        <table class="sheet">
+          <thead><tr id="sgHead"></tr></thead>
+          <tbody id="sgOut"><tr><td class="empty">Loading…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="toolbar">
+        <button type="button" data-action="sg-export">Export for Sage</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="assets/config.js?v=50"></script>
+  <script src="assets/app.js?v=50"></script>
+  <script src="assets/oncall.js?v=50"></script>
+  <script src="assets/tsdue.js?v=50"></script>
+  <script src="assets/clock.js?v=50"></script>
+  <script src="assets/clockexport.js?v=50"></script>
+</body>
+
+</html>

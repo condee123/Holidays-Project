@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=49">
-  <script src="assets/theme.js?v=49"></script>
+  <link rel="stylesheet" href="assets/style.css?v=50">
+  <script src="assets/theme.js?v=50"></script>
 </head>
 
 <body data-page="ad-perms">
@@ -44,13 +44,14 @@
               <th scope="col">Tool request manager</th>
               <th scope="col">Enter clock cards</th>
               <th scope="col">Approve clock cards</th>
+              <th scope="col">Export for Sage</th>
               <th scope="col">Approve holidays</th>
               <th scope="col">Hours split</th>
               <th scope="col">Check hours</th>
             </tr>
           </thead>
           <tbody id="permRows">
-            <tr><td colspan="9" class="empty">Loading…</td></tr>
+            <tr><td colspan="10" class="empty">Loading…</td></tr>
           </tbody>
         </table>
       </div>
@@ -69,6 +70,8 @@
         <dd>Types the times from the clock cards into the site.</dd>
         <dt>Approve clock cards</dt>
         <dd>Checks the hours and approves them for pay.</dd>
+        <dt>Export for Sage</dt>
+        <dd>Opens the Export for Sage page in Clock Cards and downloads the approved hours at 1x, 1.5x and 2x for each employee. Approvers of clock cards can always do this.</dd>
         <dt>Approve holidays</dt>
         <dd>Sees the Approvals page and the on-call clash banner, approves holiday requests and can approve or override on-call cover. Cannot change employees, allowances or settings.</dd>
         <dt>Hours split</dt>
@@ -82,13 +85,13 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=49"></script>
-  <script src="assets/app.js?v=49"></script>
-  <script src="assets/oncall.js?v=49"></script>
-  <script src="assets/tsdue.js?v=49"></script>
-  <script src="assets/timesheet.js?v=49"></script>
-  <script src="assets/tools.js?v=49"></script>
-  <script src="assets/permissions.js?v=49"></script>
+  <script src="assets/config.js?v=50"></script>
+  <script src="assets/app.js?v=50"></script>
+  <script src="assets/oncall.js?v=50"></script>
+  <script src="assets/tsdue.js?v=50"></script>
+  <script src="assets/timesheet.js?v=50"></script>
+  <script src="assets/tools.js?v=50"></script>
+  <script src="assets/permissions.js?v=50"></script>
 </body>
 
 </html>

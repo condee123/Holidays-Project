@@ -45,7 +45,7 @@ async function withRetry(fn, tries = 3) {
 }
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '49';
+const APP_VERSION = '50';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -469,6 +469,8 @@ async function guard(opts = {}) {
   if (opts.clock && p.role !== 'admin' && p.clockEntry !== true && p.clockApprove !== true) { location.href = 'home.html'; return; }
   // Holiday approvals: administrators, plus people an administrator has ticked on the Permissions page
   if (opts.holidayStaff && p.role !== 'admin' && p.holidayApprover !== true) { location.href = homeFor(p.role); return; }
+  // Sage payroll export: administrators, clock card approvers and people ticked on the Permissions page
+  if (opts.payroll && p.role !== 'admin' && p.payrollExport !== true && p.clockApprove !== true) { location.href = landingFor(p.role); return; }
   // Hours split and Check hours: administrators, plus people ticked on the Permissions page
   if (opts.hoursSplit && p.role !== 'admin' && p.hoursSplit !== true) { location.href = landingFor(p.role); return; }
   if (opts.hoursCheck && p.role !== 'admin' && p.hoursCheck !== true) { location.href = landingFor(p.role); return; }
@@ -589,6 +591,7 @@ function buildNav(p, emp) {
   } else if (area.startsWith('ck-')) {
     if (admin || p.clockEntry === true || p.clockApprove === true) links.push(['clock-cards.html', 'Clock cards']);
     if (admin || p.hoursCheck === true) links.push(['hours-check.html', 'Check hours']);
+    if (admin || p.clockApprove === true || p.payrollExport === true) links.push(['clock-export.html', 'Export for Sage']);
     links.push(['clock-month.html', admin || p.clockEntry === true || p.clockApprove === true ? 'Monthly hours' : 'My monthly hours']);
     if (brand) { brand.textContent = 'Clock Cards'; brand.href = 'home.html'; }
   } else if (area.startsWith('tl-')) {
