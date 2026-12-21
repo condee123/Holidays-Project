@@ -45,7 +45,7 @@ async function withRetry(fn, tries = 3) {
 }
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '53';
+const APP_VERSION = '54';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -835,7 +835,7 @@ async function initChange() {
 // Mirrors every profile's display name into loginDirectory. Existing flags are kept.
 async function syncDirectory() {
   const [ps, ds] = await Promise.all([db.collection('profiles').get(), db.collection('loginDirectory').get()]);
-  const want = new Map(ps.docs.filter(d => d.data().displayName).map(d => [d.id, d.data().displayName]));
+  const want = new Map(ps.docs.filter(d => d.data().displayName && !d.data().testData).map(d => [d.id, d.data().displayName]));
   const have = new Map(ds.docs.map(d => [d.id, d.data().displayName]));
   const batch = db.batch();
   let changes = 0;

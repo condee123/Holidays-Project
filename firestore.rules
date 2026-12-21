@@ -91,11 +91,11 @@ service cloud.firestore {
     // holidayRequests/{id}: private to owner + admins
     match /holidayRequests/{id} {
       allow read: if signedIn() && (resource.data.userId == me() || isHolidayStaff());
-      allow create: if isStaff()
+      allow create: if (isAdmin() && request.resource.data.get('testData', false) == true) || (isStaff()
         && request.resource.data.userId == me()
         && request.resource.data.status == 'pending'
         && request.resource.data.days > 0
-        && employeeDoc(request.resource.data.employeeId).userId == me();
+        && employeeDoc(request.resource.data.employeeId).userId == me());
       allow update: if isHolidayStaff()
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['status', 'reviewedAt', 'reviewedBy', 'adminNote']);
@@ -111,12 +111,12 @@ service cloud.firestore {
     // calendarEntries/{requestId}: initials + dates only, visible to all staff
     match /calendarEntries/{id} {
       allow read: if isStaff();
-      allow create: if isStaff()
+      allow create: if (isAdmin() && request.resource.data.get('testData', false) == true) || (isStaff()
         && request.resource.data.status == 'pending'
         && employeeDoc(request.resource.data.employeeId).userId == me()
         && request.resource.data.initials == employeeDoc(request.resource.data.employeeId).initials
         && getAfter(/databases/$(database)/documents/holidayRequests/$(id)).data.employeeId
-             == request.resource.data.employeeId;
+             == request.resource.data.employeeId);
       allow update, delete: if isHolidayStaff();
     }
 
@@ -223,14 +223,15 @@ service cloud.firestore {
     function isToolAdmin() { return isStaff() && (isAdmin() || get(profilePath(me())).data.get('toolAdmin', false) == true); }
     match /toolRequests/{id} {
       allow read: if signedIn() && (resource.data.userId == me() || isToolAdmin());
-      allow create: if isStaff()
+      // Admin Tools > Test data may add sample requests for the made-up test people (testData: true)
+      allow create: if (isAdmin() && request.resource.data.get('testData', false) == true) || (isStaff()
         && request.resource.data.userId == me()
         && request.resource.data.status == 'submitted'
         && request.resource.data.tool is string && request.resource.data.tool.size() > 0 && request.resource.data.tool.size() <= 120
         && request.resource.data.cost is number && request.resource.data.cost > 0 && request.resource.data.cost < 100000
         && request.resource.data.weeks is number && request.resource.data.weeks >= 1 && request.resource.data.weeks <= 10
         && request.resource.data.keys().hasOnly(['userId', 'employeeId', 'employeeName', 'tool', 'productCode', 'url',
-             'kind', 'size', 'colour', 'cost', 'weeks', 'requestedCost', 'requestedWeeks', 'enteredWithVat', 'enteredAmount', 'status', 'createdAt', 'createdAtISO']);
+             'kind', 'size', 'colour', 'cost', 'weeks', 'requestedCost', 'requestedWeeks', 'enteredWithVat', 'enteredAmount', 'status', 'createdAt', 'createdAtISO']));
       allow update: if isToolAdmin();
       allow delete: if isToolAdmin() || (isStaff() && resource.data.userId == me() && resource.data.status == 'submitted');
     }

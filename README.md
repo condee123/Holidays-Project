@@ -1,3 +1,10 @@
+# Version 54: test data for weeks 37 and 38
+* **New page "Test data"** (Admin Tools > Test data, `test-data.html`). One button adds ten made-up "Test ..." people (5-day, Team 1, Team 2, office, design and two with extra permissions) with timesheets, clock cards, holiday requests, tool requests and planner rows for weeks 37 and 38. A second button (type REMOVE) deletes all of it again. Test people have no login and are left off the sign-in list.
+* Week 37 is fully approved; week 38 has submitted, draft and missing timesheets, entered clock cards, one missing clock card and a timesheet that is 2 hours short, so Check hours, Approve and the exports all have something to show.
+* **`firestore.rules` changed**: admins may create holiday requests, calendar entries and tool requests marked `testData`. Publish the new rules in the Firebase console before pressing Load.
+* The user guides (Word documents) are delivered separately and are not part of the site.
+* Files: `test-data.html` (new), `assets/testdata.js` (new), `assets/app.js`, `admin-tools.html`, `firestore.rules`, `README.md`; every other `.html` only has the `?v=54` number.
+
 # Version 53: fewer Firestore reads
 * **On-call / holiday banners** are reused for 3 minutes when you move between pages, and approvers' banners refresh every 10 minutes (was 2) and only while the tab is on screen.
 * **Weekly Planner** no longer re-reads the whole week every 90 seconds. It now listens for changes to the week's rows, which costs nothing while nothing changes, and does a full refresh only when the tab comes back after 15 minutes. Holidays on the planner update when you change week, reload, or return to the tab after 15 minutes.

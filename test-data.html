@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en-GB">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Test data</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="assets/style.css?v=54">
+  <script src="assets/theme.js?v=54"></script>
+</head>
+
+<body data-page="ad-testdata">
+  <header class="topbar">
+    <a class="brand" href="employee.html">Holiday Tracker</a>
+    <nav id="nav" aria-label="Main"></nav>
+  </header>
+
+  <main>
+    <h1>Test data</h1>
+    <p class="lead">
+      Adds ten made-up people (all named "Test ...") with sample timesheets, clock cards, holiday requests, tool requests
+      and planner rows, so you can try every page before real people use it. Nothing real is changed, test people have no
+      login and do not appear on the sign-in list, and one button removes everything again.
+    </p>
+
+    <section class="card">
+      <h2>Add the test data</h2>
+      <p id="tdWeeks" class="lead"></p>
+      <table>
+        <thead><tr><th>Name</th><th>Team</th><th>What they are for</th></tr></thead>
+        <tbody id="tdPeople"></tbody>
+      </table>
+      <ul>
+        <li>Week 37: every timesheet and clock card is approved, with a call-out, a Saturday and a part-day off, so the exports have figures.</li>
+        <li>Week 38: timesheets are submitted, one is still a draft, one is missing and one is 2 hours short; the clock cards are entered but not approved, and one is missing.</li>
+        <li>Holiday requests (pending, approved, declined), tool and workwear requests (waiting, ordered, declined) and planner rows are included.</li>
+        <li>Hours splits are left empty on purpose so you can split and export week 37 yourself.</li>
+      </ul>
+      <p>
+        <button id="tdLoad" data-action="td-load" type="button">Load test data</button>
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Remove the test data</h2>
+      <p class="lead">Deletes every test person and everything that belongs to them. Type REMOVE to confirm.</p>
+      <p>
+        <label for="tdConfirm">Type <b>REMOVE</b> to unlock the button</label>
+        <input id="tdConfirm" autocomplete="off" placeholder="REMOVE">
+        <button id="tdRemoveBtn" class="red" data-action="td-remove" type="button">Remove test data</button>
+      </p>
+    </section>
+
+    <p id="tdNote" class="note" role="status"></p>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="assets/config.js?v=54"></script>
+  <script src="assets/app.js?v=54"></script>
+  <script src="assets/oncall.js?v=54"></script>
+  <script src="assets/tsdue.js?v=54"></script>
+  <script src="assets/clock.js?v=54"></script>
+  <script src="assets/testdata.js?v=54"></script>
+</body>
+
+</html>
