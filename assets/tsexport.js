@@ -9,16 +9,20 @@
    Loads after timesheet.js and reuses its helpers.
    ========================================================================== */
 
-Object.assign(EXPECTED_PAGE, { 'timesheet-export-test.html': 'ts-export-test' });
+Object.assign(EXPECTED_PAGE, { 'timesheet-export-test.html': 'ts-export-test', 'filemaker-export.html': 'ts-fm' });
 
-// The columns FileMaker's Time Log table needs. Everything else (Total Hours, rates, costs) is calculated inside FileMaker.
+// The columns FileMaker's Time Log table needs. The three rates are typed at the top of the export page and repeated on every line,
+// because FileMaker does not keep them. Everything else (Total Hours, costs) is calculated inside FileMaker.
 const TSX_COLUMNS = [
   ['Employee', r => r.employee],
   ['Job Number', r => r.jobNo],
   ['Date', r => r.date],
   ['Single Time Hours', r => r.single],
   ['Time & Half Hours', r => r.half],
-  ['Double Time Hours', r => r.double]
+  ['Double Time Hours', r => r.double],
+  ['1x Rate', r => r.rate1],
+  ['1.5x Rate', r => r.rate15],
+  ['2x Rate', r => r.rate2]
 ];
 
 const tsxDate = d => { const [y, m, dd] = d.split('-'); return `${dd}/${m}/${y}`; };   // 23/12/2026, the same as the FileMaker export
@@ -26,7 +30,7 @@ const tsxNum = n => (n > 0 ? String(Math.round(n * 100) / 100) : '');
 
 // Lines for the export. Returns { rows, skipped: [text], timesheets }.
 // onlyApproved: leave out jobs that have not been ticked as approved.
-function tsxBuild(entries, onlyApproved) {
+function tsxBuild(entries, onlyApproved, rates) {
   const items = [];
   const skipped = [];
   entries.forEach(en => {
@@ -49,12 +53,13 @@ function tsxBuild(entries, onlyApproved) {
       });
     });
   });
-  return tsxFinish(items, skipped, entries.length);
+  return tsxFinish(items, skipped, entries.length, rates);
 }
 
-// items: { employee, date (yyyy-mm-dd), jobNo, single, half, double }
-function tsxFinish(items, skipped, timesheets) {
-  const rows = items.map(i => ({
+// items: { employee, date (yyyy-mm-dd), jobNo, single, half, double }. rates: { r1, r15, r2 } as text, from tsxRates().
+function tsxFinish(items, skipped, timesheets, rates) {
+  const rt = rates || {};
+  const rows = items.map(i => ({ rate1: rt.r1 || '', rate15: rt.r15 || '', rate2: rt.r2 || '',
     employee: i.employee, jobNo: String(i.jobNo).trim(), date: tsxDate(i.date),
     single: tsxNum(i.single), half: tsxNum(i.half), double: tsxNum(i.double), _uid: i.uid, _week: i.week, _sort: i.date + '|' + i.employee + '|' + i.jobNo
   }));
@@ -90,18 +95,53 @@ const tsxSkipText = skipped => skipped.length
   ? `${skipped.length} line${skipped.length === 1 ? ' was' : 's were'} left out: ${skipped.slice(0, 6).map(esc).join('; ')}${skipped.length > 6 ? '; and ' + (skipped.length - 6) + ' more' : ''}.`
   : '';
 
-/* ---------- Review timesheets: the Export for FileMaker card ---------- */
+/* ---------- The rates (1x, 1.5x, 2x) typed at the top of both export pages ---------- */
 
-function tsxSetDates() {
-  if (!$('fmFrom')) return;
-  $('fmFrom').value = WK.weekStart;
-  $('fmTo').value = addDays(WK.weekStart, 6);
+const TSX_RATE_KEY = 'fmRate1x';
+const tsxMoney = n => (Number.isFinite(n) && n > 0 ? (Math.round(n * 100) / 100).toFixed(2) : '');
+
+// The three rates as text for the file, or null if the 1x rate is missing
+function tsxRates() {
+  const r = id => $(id) ? $(id).value.trim() : '';
+  const r1 = parseFloat(r('fmRate1')), r15 = parseFloat(r('fmRate15')), r2 = parseFloat(r('fmRate2'));
+  if (!(r1 > 0)) return null;
+  return { r1: tsxMoney(r1), r15: tsxMoney(r15 > 0 ? r15 : r1 * 1.5), r2: tsxMoney(r2 > 0 ? r2 : r1 * 2) };
 }
 
-async function tsxExport() {
-  const from = mondayOf($('fmFrom').value), to = $('fmTo').value;
-  if (!$('fmFrom').value || !to || to < from) return say('fmNote', 'Choose a start date and an end date that is the same or later.', 'error');
-  const fmt = $('fmFormat').value, onlyApproved = $('fmApproved').checked;
+// 1.5x and 2x fill in from the 1x rate whenever it changes; they can still be typed over afterwards.
+function tsxWireRates(onChange) {
+  if (!$('fmRate1')) return;
+  try { const saved = localStorage.getItem(TSX_RATE_KEY); if (saved && !$('fmRate1').value) { $('fmRate1').value = saved; $('fmRate15').value = tsxMoney(parseFloat(saved) * 1.5); $('fmRate2').value = tsxMoney(parseFloat(saved) * 2); } } catch (_) { /* storage not available */ }
+  $('fmRate1').addEventListener('input', () => {
+    const v = parseFloat($('fmRate1').value);
+    $('fmRate15').value = v > 0 ? tsxMoney(v * 1.5) : '';
+    $('fmRate2').value = v > 0 ? tsxMoney(v * 2) : '';
+    try { if (v > 0) localStorage.setItem(TSX_RATE_KEY, String(v)); } catch (_) { /* ignore */ }
+    onChange();
+  });
+  $('fmRate15').addEventListener('input', onChange);
+  $('fmRate2').addEventListener('input', onChange);
+}
+
+/* ---------- The Export to FileMaker page ---------- */
+
+const FM = { out: null, entries: [], from: '', to: '' };
+
+async function initFmExport() {
+  const s = await guard({ tsEditor: true });
+  if (!s) return;
+  $('fmFrom').value = WK.weekStart;
+  $('fmTo').value = addDays(WK.weekStart, 6);
+  tsxWireRates(fmPaint);
+  ['fmFrom', 'fmTo', 'fmApproved'].forEach(id => { $(id).onchange = fmLoad; });
+  $('fmFormat').onchange = fmPaint;
+  await fmLoad();
+}
+
+async function fmLoad() {
+  const from = $('fmFrom').value ? mondayOf($('fmFrom').value) : '', to = $('fmTo').value;
+  if (!from || !to || to < from) { say('fmNote', 'Choose a start date and an end date that is the same or later.', 'error'); return; }
+  FM.from = from; FM.to = to;
   say('fmNote', 'Collecting the timesheets…');
   try {
     const [ts, es, sp] = await Promise.all([
@@ -113,24 +153,45 @@ async function tsxExport() {
     sp.docs.forEach(d => { splits[d.id] = d.data(); });
     const names = {};
     es.docs.forEach(d => { const e = normEmp(d.id, d.data()); if (e.userId) names[e.userId] = e.displayName; });
-    const entries = ts.docs.map(d => d.data()).map(t => ({ employee: names[t.userId] || 'Unknown', weekStart: t.weekStart, days: t.days, split: splits[t.userId + '_' + t.weekStart] || null, userId: t.userId }));
-    const out = tsxBuild(entries, onlyApproved);
-    if (!out.rows.length) return say('fmNote', `Nothing to export: ${out.timesheets} timesheet${out.timesheets === 1 ? '' : 's'} found for these dates but no lines qualify. ${tsxSkipText(out.skipped)}`, 'error');
-    tsxDownload(tsxText(out.rows, fmt), fmt, `FileMaker export ${from} to ${to}`);
+    FM.entries = ts.docs.map(d => d.data()).map(t => ({ employee: names[t.userId] || 'Unknown', weekStart: t.weekStart, days: t.days, split: splits[t.userId + '_' + t.weekStart] || null, userId: t.userId }));
+    fmPaint();
+  } catch (err) { say('fmNote', 'Could not load the timesheets: ' + (err.code || err.message), 'error'); reportError(err, 'FileMaker export'); }
+}
+
+// Builds the lines exactly as they will be exported and shows them
+function fmPaint() {
+  const out = FM.out = tsxBuild(FM.entries, $('fmApproved').checked, tsxRates());
+  $('fmHead').innerHTML = TSX_COLUMNS.map(c => `<th scope="col"${/Hours|Rate/.test(c[0]) ? ' class="num"' : ''}>${esc(c[0])}</th>`).join('');
+  $('fmOut').innerHTML = out.rows.map(r => `<tr>${TSX_COLUMNS.map(c => `<td${/Hours|Rate/.test(c[0]) ? ' class="num"' : ''} data-label="${esc(c[0])}">${esc(c[1](r))}</td>`).join('')}</tr>`).join('')
+    || `<tr><td colspan="${TSX_COLUMNS.length}" class="empty">Nothing to export for these dates yet. Weeks must be split and marked ready on the Hours split page.</td></tr>`;
+  const tot = out.rows.reduce((t, r) => [t[0] + (parseFloat(r.single) || 0), t[1] + (parseFloat(r.half) || 0), t[2] + (parseFloat(r.double) || 0)], [0, 0, 0]);
+  $('fmTotals').textContent = out.rows.length ? `${out.rows.length} line${out.rows.length === 1 ? '' : 's'} from ${new Set(out.rows.map(r => r._uid + r._week)).size} timesheet${new Set(out.rows.map(r => r._uid + r._week)).size === 1 ? '' : 's'}: ${hoursText(tot[0])} at 1x, ${hoursText(tot[1])} at 1.5x, ${hoursText(tot[2])} at 2x.` : '';
+  say('fmNote', tsxSkipText(out.skipped), out.skipped.length ? 'error' : '');
+}
+const hoursText = n => (Math.round(n * 100) / 100) + ' h';
+
+async function tsxExport() {
+  if (!FM.out) return;
+  const rates = tsxRates();
+  if (!rates) return say('fmNote', 'Type the 1x rate at the top first. The rates are exported with every line.', 'error');
+  const out = FM.out, fmt = $('fmFormat').value;
+  if (!out.rows.length) return say('fmNote', `Nothing to export: ${out.timesheets} timesheet${out.timesheets === 1 ? '' : 's'} found for these dates but no lines qualify. ${tsxSkipText(out.skipped)}`, 'error');
+  try {
+    tsxDownload(tsxText(out.rows, fmt), fmt, `FileMaker export ${FM.from} to ${FM.to}`);
     let marked = 0;
     if ($('fmMark').checked) {
       const used = new Set(out.rows.map(r => r._uid + '_' + r._week));
       const batch = db.batch();
-      entries.forEach(en => { const id = en.userId + '_' + en.weekStart; if (used.has(id) && en.split && en.split.status === 'ready') { batch.update(db.collection('hoursSplit').doc(id), { status: 'exported', exportedAt: TS() }); marked++; } });
+      FM.entries.forEach(en => { const id = en.userId + '_' + en.weekStart; if (used.has(id) && en.split && en.split.status === 'ready') { batch.update(db.collection('hoursSplit').doc(id), { status: 'exported', exportedAt: TS() }); marked++; } });
       if (marked) await batch.commit();
     }
-    say('fmNote', `Downloaded ${out.rows.length} line${out.rows.length === 1 ? '' : 's'} from ${out.timesheets} timesheet${out.timesheets === 1 ? '' : 's'}.${marked ? ' ' + marked + ' week' + (marked === 1 ? '' : 's') + ' marked as exported.' : ''} ${tsxSkipText(out.skipped)}`, 'ok');
+    say('fmNote', `Downloaded ${out.rows.length} line${out.rows.length === 1 ? '' : 's'}.${marked ? ' ' + marked + ' week' + (marked === 1 ? '' : 's') + ' marked as exported.' : ''}`, 'ok');
+    if (marked) await fmLoad();
   } catch (err) { say('fmNote', 'Could not export: ' + (err.code || err.message), 'error'); reportError(err, 'FileMaker export'); }
 }
 
 ACTIONS['tsx-export'] = tsxExport;
-
-{ const prev = INIT['ts-admin']; INIT['ts-admin'] = async () => { await prev(); tsxSetDates(); const w = WK.onWeek; WK.onWeek = async () => { await w(); tsxSetDates(); }; }; }
+Object.assign(INIT, { 'ts-fm': initFmExport });
 
 /* ---------- The test page: type the FileMaker columns directly ---------- */
 
@@ -173,7 +234,7 @@ function tsxPreview() {
     if (!n('single') && !n('half') && !n('double')) return skipped.push(`${label}: no hours`);
     items.push({ employee: r.employee.trim(), date: r.date, jobNo: r.jobNo, single: n('single'), half: n('half'), double: n('double') });
   });
-  const out = tsxFinish(items, skipped, TSX.rows.length);
+  const out = tsxFinish(items, skipped, TSX.rows.length, tsxRates());
   const fmt = $('tsxFormat').value;
   TSX.out = out; TSX.text = tsxText(out.rows, fmt);
   $('tsxHead').innerHTML = TSX_COLUMNS.map(c => `<th scope="col">${esc(c[0])}</th>`).join('');
@@ -201,6 +262,7 @@ async function initTsxTest() {
   $('tsxRows').addEventListener('input', onEdit);
   $('tsxRows').addEventListener('change', onEdit);
   $('tsxFormat').onchange = tsxPreview;
+  tsxWireRates(tsxPreview);
 }
 
 Object.assign(INIT, { 'ts-export-test': initTsxTest });

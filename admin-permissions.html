@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=48">
-  <script src="assets/theme.js?v=48"></script>
+  <link rel="stylesheet" href="assets/style.css?v=49">
+  <script src="assets/theme.js?v=49"></script>
 </head>
 
 <body data-page="ad-perms">
@@ -40,8 +40,7 @@
             <tr>
               <th scope="col" class="perm-name">Name</th>
               <th scope="col">Administrator</th>
-              <th scope="col">Edit timesheets <small>(administrators)</small></th>
-              <th scope="col">Timesheet reviewer</th>
+              <th scope="col">Edit timesheets</th>
               <th scope="col">Tool request manager</th>
               <th scope="col">Enter clock cards</th>
               <th scope="col">Approve clock cards</th>
@@ -51,7 +50,7 @@
             </tr>
           </thead>
           <tbody id="permRows">
-            <tr><td colspan="10" class="empty">Loading…</td></tr>
+            <tr><td colspan="9" class="empty">Loading…</td></tr>
           </tbody>
         </table>
       </div>
@@ -63,9 +62,7 @@
         <dt>Administrator</dt>
         <dd>Opens every project and every admin page, including this one. Give this only to people you trust to manage the whole portal.</dd>
         <dt>Edit timesheets</dt>
-        <dd>Administrators only: may edit a timesheet while reviewing it. Every administrator can still open, view and approve. Each edit is logged and shown in red.</dd>
-        <dt>Timesheet reviewer</dt>
-        <dd>Opens Review timesheets, fills in or edits any timesheet and approves it. Cannot see holidays, employees or other admin pages, or change the drop-down lists.</dd>
+        <dd>Gives the timesheet admin powers without full administrator rights: opens Review timesheets, fills in or edits any timesheet and approves it. Each edit is logged and shown in red. Cannot see holidays, employees or other admin pages, or change the drop-down lists. For an administrator this box decides whether they may edit a timesheet while reviewing it (every administrator can still open, view and approve).</dd>
         <dt>Tool request manager</dt>
         <dd>Sees every tool request, changes prices, marks tools as ordered and enters payment dates.</dd>
         <dt>Enter clock cards</dt>
@@ -85,13 +82,13 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=48"></script>
-  <script src="assets/app.js?v=48"></script>
-  <script src="assets/oncall.js?v=48"></script>
-  <script src="assets/tsdue.js?v=48"></script>
-  <script src="assets/timesheet.js?v=48"></script>
-  <script src="assets/tools.js?v=48"></script>
-  <script src="assets/permissions.js?v=48"></script>
+  <script src="assets/config.js?v=49"></script>
+  <script src="assets/app.js?v=49"></script>
+  <script src="assets/oncall.js?v=49"></script>
+  <script src="assets/tsdue.js?v=49"></script>
+  <script src="assets/timesheet.js?v=49"></script>
+  <script src="assets/tools.js?v=49"></script>
+  <script src="assets/permissions.js?v=49"></script>
 </body>
 
 </html>

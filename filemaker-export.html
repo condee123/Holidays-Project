@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en-GB">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Export to FileMaker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="assets/style.css?v=49">
+  <script src="assets/theme.js?v=49"></script>
+</head>
+
+<body data-page="ts-fm">
+  <header class="topbar">
+    <a class="brand" href="home.html">Timesheet Log · Admin</a>
+    <nav id="nav" aria-label="Main"></nav>
+  </header>
+
+  <main>
+    <h1>Export to FileMaker</h1>
+    <p class="lead">
+      The hours split on the <a href="hours-split.html">Hours split</a> page, in the layout of FileMaker's Time Log table. Only weeks marked
+      <b>ready</b> are included. To try the export without real timesheets, use the <a href="timesheet-export-test.html">export test page</a>.
+    </p>
+
+    <section class="card">
+      <h2>Rates</h2>
+      <p class="lead">
+        Type the 1x hourly rate. The 1.5x and 2x rates fill in from it (1.5 times and 2 times), and you can type over them.
+        FileMaker does not keep these rates, so they are added to <b>every line</b> of the file as the columns 1x Rate, 1.5x Rate and 2x Rate.
+      </p>
+      <div class="form-grid">
+        <div>
+          <label for="fmRate1">1x rate (£ per hour)</label>
+          <input id="fmRate1" type="number" min="0" step="0.01" inputmode="decimal">
+        </div>
+        <div>
+          <label for="fmRate15">1.5x rate (£ per hour)</label>
+          <input id="fmRate15" type="number" min="0" step="0.01" inputmode="decimal">
+        </div>
+        <div>
+          <label for="fmRate2">2x rate (£ per hour)</label>
+          <input id="fmRate2" type="number" min="0" step="0.01" inputmode="decimal">
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>What will be exported</h2>
+      <div class="form-grid">
+        <div>
+          <label for="fmFrom">From the week containing</label>
+          <input id="fmFrom" type="date">
+        </div>
+        <div>
+          <label for="fmTo">Up to and including</label>
+          <input id="fmTo" type="date">
+        </div>
+        <div>
+          <label for="fmFormat">File type</label>
+          <select id="fmFormat">
+            <option value="csv">CSV (comma separated, opens in Excel)</option>
+            <option value="tab">Tab separated (like your FileMaker export)</option>
+          </select>
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" id="fmApproved" checked> Only jobs that have been approved</label>
+      <p id="fmTotals" class="lead"></p>
+      <p id="fmNote" class="note" role="status" aria-live="polite"></p>
+      <div class="table-wrap">
+        <table class="sheet">
+          <thead><tr id="fmHead"></tr></thead>
+          <tbody id="fmOut"><tr><td class="empty">Loading…</td></tr></tbody>
+        </table>
+      </div>
+      <label class="check"><input type="checkbox" id="fmMark" checked> Mark the weeks in this file as exported</label>
+      <div class="toolbar">
+        <button type="button" data-action="tsx-export">Export to FileMaker</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="assets/config.js?v=49"></script>
+  <script src="assets/app.js?v=49"></script>
+  <script src="assets/oncall.js?v=49"></script>
+  <script src="assets/tsdue.js?v=49"></script>
+  <script src="assets/timesheet.js?v=49"></script>
+  <script src="assets/tsexport.js?v=49"></script>
+</body>
+
+</html>

@@ -45,7 +45,7 @@ async function withRetry(fn, tries = 3) {
 }
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '48';
+const APP_VERSION = '49';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -577,11 +577,11 @@ function buildNav(p, emp) {
   if (area.startsWith('ts-')) {
     const reviewer = admin || p.timesheetEditor === true;
     if (reviewer) links.push(['timesheet-admin.html', 'Review timesheets']);
-    if (admin) links.push(['timesheet-people.html', 'Who fills in timesheets']);
     if (admin || p.hoursSplit === true) links.push(['hours-split.html', 'Hours split']);
     if (admin || p.hoursCheck === true) links.push(['hours-check.html', 'Check hours']);
-    if (reviewer) links.push(['timesheet-export-test.html', 'Export test']);
+    if (reviewer) links.push(['filemaker-export.html', 'Export to FileMaker'], ['timesheet-export-test.html', 'Export test']);
     if (emp && (admin || emp.timesheetRequired)) links.push(['timesheet.html', 'My timesheet']);
+    if (admin) links.push(['timesheet-people.html', 'Who fills in timesheets']);
     if (brand) { brand.textContent = admin ? 'Timesheet Log · Admin' : reviewer ? 'Timesheet Log · Review' : 'Timesheet Log'; brand.href = 'home.html'; }
   } else if (area.startsWith('ad-')) {
     links.push(['admin-tools.html', 'Admin Tools'], ['admin-permissions.html', 'Permissions'], ['admin-teams.html', 'Teams and hours']);

@@ -157,6 +157,12 @@ async function plLoad() {
 
 // Holiday or rest day that applies to a person on a date (shown even when the cell is empty)
 function plOverlay(person, date) {
+  // Days the whole company is off come first: they apply to everyone
+  if (!isWeekend(date)) {
+    const day = PL.rota[date];
+    if (day && day.bankHoliday) return { kind: 'bank', label: 'Bank Holiday' };
+    if (PL.set && inShutdown(date, PL.set)) return { kind: 'shutdown', label: 'Shutdown' };
+  }
   const hol = PL.holidays.filter(h => h.employeeId === person.id && h.startDate <= date && h.endDate >= date);
   const approved = hol.find(h => h.status === 'approved');
   if (approved) return { kind: 'holiday', label: !approved.session || approved.session === 'FULL' ? 'Holiday' : 'Holiday ' + approved.session };
@@ -166,6 +172,22 @@ function plOverlay(person, date) {
   return null;
 }
 
+// "Bank holiday" or "Shutdown" under the date, for a weekday the whole company is off
+function plDayTag(d) {
+  if (isWeekend(d)) return '';
+  const r = PL.rota[d];
+  if (r && r.bankHoliday) return '<span class="pl-daytag bank">Bank holiday</span>';
+  if (PL.set && inShutdown(d, PL.set)) return '<span class="pl-daytag shut">Shutdown</span>';
+  return '';
+}
+
+// A small tag after the name: T1, T2 or 5D (the full team name shows when you hover over it)
+function plTeamTag(team) {
+  const t = String(team || '');
+  const short = t === 'Team 1' ? 'T1' : t === 'Team 2' ? 'T2' : /^(\d)-day/i.test(t) ? t.match(/^(\d)/)[1] + 'D' : '';
+  return short ? ` <span class="pl-team pl-team-${short.toLowerCase()}" title="${esc(t)}" aria-label="${esc(t)}">${short}</span>` : '';
+}
+
 function plRender() {
   const dates = weekDates(PL.weekStart);
   // Column widths: a Job No is only 5 digits, so it is narrow and the Site Name gets the room
@@ -173,13 +195,13 @@ function plRender() {
   $('plHead').innerHTML = `
     <tr>
       <th rowspan="2" class="pl-name">Name</th>
-      ${dates.map(d => `<th colspan="2" class="pl-day${isWeekend(d) ? ' weekend' : ''}">${dayName(d)}<br><small>${shortDate(d)}</small></th>`).join('')}
+      ${dates.map(d => `<th colspan="2" class="pl-day${isWeekend(d) ? ' weekend' : ''}">${dayName(d)}<br><small>${shortDate(d)}</small>${plDayTag(d)}</th>`).join('')}
     </tr>
     <tr>${dates.map(d => `<th class="pl-sub${isWeekend(d) ? ' weekend' : ''}">Job No</th><th class="pl-sub${isWeekend(d) ? ' weekend' : ''}">Site Name</th>`).join('')}</tr>`;
 
   $('plBody').innerHTML = PL.people.map(p => `
     <tr data-emp="${esc(p.id)}">
-      <td class="pl-name">${esc(p.name)}${window.ocIsOn && window.ocIsOn(p.id, p.name, PL.weekStart) ? ' <span class="oc-star" title="On call this week (Monday 7am to next Monday 7am)" aria-label="on call this week">*</span>' : ''}</td>
+      <td class="pl-name">${esc(p.name)}${plTeamTag(p.team)}${window.ocIsOn && window.ocIsOn(p.id, p.name, PL.weekStart) ? ' <span class="oc-star" title="On call this week (Monday 7am to next Monday 7am)" aria-label="on call this week">*</span>' : ''}</td>
       ${dates.map(d => {
         const wk = isWeekend(d) ? ' weekend' : '';
         const ov = plOverlay(p, d);
@@ -211,6 +233,8 @@ function plPaint(tr) {
     if (i < 5 && siteValue) filled++;
 
     PL_VALUE_CLASSES.forEach(r => { job.classList.remove(r.cls); site.classList.remove(r.cls); });
+    ['v-bank', 'v-shut'].forEach(c => { job.classList.remove(c); site.classList.remove(c); });
+    if (ov && (ov.kind === 'bank' || ov.kind === 'shutdown')) job.classList.add(ov.kind === 'bank' ? 'v-bank' : 'v-shut');
     ['v-pending', 'clash'].forEach(c => site.classList.remove(c));
     site.removeAttribute('title');
 
@@ -218,7 +242,7 @@ function plPaint(tr) {
     const jobClass = plValueClass(typedJob);
     if (jobClass) job.classList.add(jobClass);
     let siteClass = plValueClass(typedSite);
-    if (!typedSite.trim() && ov) siteClass = ov.kind === 'holiday' ? 'v-holiday' : ov.kind === 'rest' ? 'v-off' : '';
+    if (!typedSite.trim() && ov) siteClass = ov.kind === 'holiday' ? 'v-holiday' : ov.kind === 'rest' ? 'v-off' : ov.kind === 'bank' ? 'v-bank' : ov.kind === 'shutdown' ? 'v-shut' : '';
     if (siteClass) site.classList.add(siteClass);
     if (!typedSite.trim() && ov && ov.kind === 'pending') { site.classList.add('v-pending'); site.title = 'Holiday request waiting for approval'; }
     // Something is booked on a day the person is on approved holiday

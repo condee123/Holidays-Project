@@ -1094,3 +1094,15 @@ tr.hc-warn td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
 .perm-key dt { font-weight: 700; }
 .perm-key dd { margin: 0; }
 @media (max-width: 640px) { .perm-key { grid-template-columns: 1fr; gap: 2px; } .perm-key dd { margin-bottom: 8px; } }
+
+/* ---------- version 49: planner team tags, bank holidays and shutdown ---------- */
+table.planner tbody tr td.v-bank { background-color: #6d28d9; color: #fff; }
+table.planner tbody tr td.v-shut { background-color: #475569; color: #fff; }
+.pl-daytag { display: block; margin-top: 2px; padding: 1px 4px; border-radius: 4px; font-size: .68rem; font-weight: 700; line-height: 1.3; color: #fff; }
+.pl-daytag.bank { background: #6d28d9; }
+.pl-daytag.shut { background: #475569; }
+.pl-team { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 999px; font-size: .68rem; font-weight: 700; line-height: 1.5; vertical-align: 1px; color: #fff; }
+.pl-team-t1 { background: #0e7490; }
+.pl-team-t2 { background: #b45309; }
+.pl-team-5d, .pl-team-4d { background: #4b5563; }
+table.planner tr.busy td.pl-name .pl-team { background: rgba(255, 255, 255, .28); }

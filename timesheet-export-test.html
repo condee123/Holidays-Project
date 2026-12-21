@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=48">
-  <script src="assets/theme.js?v=48"></script>
+  <link rel="stylesheet" href="assets/style.css?v=49">
+  <script src="assets/theme.js?v=49"></script>
 </head>
 
 <body data-page="ts-export-test">
@@ -43,6 +43,28 @@
     </section>
 
     <section class="card">
+      <h2>Rates</h2>
+      <p class="lead">
+        Type the 1x hourly rate. The 1.5x and 2x rates fill in from it (1.5 times and 2 times), and you can type over them.
+        FileMaker does not keep these rates, so they are added to <b>every line</b> of the file as the columns 1x Rate, 1.5x Rate and 2x Rate.
+      </p>
+      <div class="form-grid">
+        <div>
+          <label for="fmRate1">1x rate (£ per hour)</label>
+          <input id="fmRate1" type="number" min="0" step="0.01" inputmode="decimal">
+        </div>
+        <div>
+          <label for="fmRate15">1.5x rate (£ per hour)</label>
+          <input id="fmRate15" type="number" min="0" step="0.01" inputmode="decimal">
+        </div>
+        <div>
+          <label for="fmRate2">2x rate (£ per hour)</label>
+          <input id="fmRate2" type="number" min="0" step="0.01" inputmode="decimal">
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
       <h2>What would be exported</h2>
       <div class="form-grid">
         <div>
@@ -72,12 +94,12 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=48"></script>
-  <script src="assets/app.js?v=48"></script>
-  <script src="assets/oncall.js?v=48"></script>
-  <script src="assets/tsdue.js?v=48"></script>
-  <script src="assets/timesheet.js?v=48"></script>
-  <script src="assets/tsexport.js?v=48"></script>
+  <script src="assets/config.js?v=49"></script>
+  <script src="assets/app.js?v=49"></script>
+  <script src="assets/oncall.js?v=49"></script>
+  <script src="assets/tsdue.js?v=49"></script>
+  <script src="assets/timesheet.js?v=49"></script>
+  <script src="assets/tsexport.js?v=49"></script>
 </body>
 
 </html>
