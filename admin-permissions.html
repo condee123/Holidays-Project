@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=47">
-  <script src="assets/theme.js?v=47"></script>
+  <link rel="stylesheet" href="assets/style.css?v=48">
+  <script src="assets/theme.js?v=48"></script>
 </head>
 
 <body data-page="ad-perms">
@@ -26,229 +26,72 @@
     </p>
 
     <section class="card">
-      <h2>Administrators</h2>
+      <h2>Who can do what</h2>
       <p class="lead">
-        An administrator can open every project and every admin page, including this one. Give this only to people
-        you trust to manage the whole portal. You cannot change your own row, and there must always be at least one administrator.
+        Tick a box to give that person the permission, untick it to take it away. Changes save straight away.
+        Administrators can always do everything, so their boxes are ticked and cannot be changed, except
+        <b>Administrator</b> (you cannot change your own, and there must always be at least one) and
+        <b>Edit timesheets</b> (at least one administrator must keep it).
       </p>
-      <p id="admNote" class="note" role="status" aria-live="polite"></p>
-      <div class="table-wrap">
-        <table class="stack">
+      <p id="permNote" class="note" role="status" aria-live="polite"></p>
+      <div class="perm-wrap" tabindex="0" aria-label="Permissions table">
+        <table class="perm-table">
           <thead>
             <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Team</th>
-              <th scope="col" class="chk">Administrator</th>
-            </tr>
-          </thead>
-          <tbody id="admRows">
-            <tr><td colspan="3" class="empty">Loading…</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="card">
-      <div class="card-head">
-        <h2>Administrators who can edit timesheets</h2>
-      </div>
-      <p class="lead">
-        Tick the administrators who may edit a timesheet while reviewing it. Every administrator can still open,
-        view and approve timesheets. Each edit is logged and shown in red.
-      </p>
-      <p id="editorNote" class="note" role="status" aria-live="polite"></p>
-      <div class="table-wrap">
-        <table class="stack">
-          <thead>
-            <tr>
+              <th scope="col" class="perm-name">Name</th>
               <th scope="col">Administrator</th>
-              <th scope="col" class="chk">Can edit timesheets</th>
+              <th scope="col">Edit timesheets <small>(administrators)</small></th>
+              <th scope="col">Timesheet reviewer</th>
+              <th scope="col">Tool request manager</th>
+              <th scope="col">Enter clock cards</th>
+              <th scope="col">Approve clock cards</th>
+              <th scope="col">Approve holidays</th>
+              <th scope="col">Hours split</th>
+              <th scope="col">Check hours</th>
             </tr>
           </thead>
-          <tbody id="editorRows">
-            <tr><td colspan="2" class="empty">Loading administrators…</td></tr>
+          <tbody id="permRows">
+            <tr><td colspan="10" class="empty">Loading…</td></tr>
           </tbody>
         </table>
       </div>
     </section>
 
     <section class="card">
-      <div class="card-head">
-        <h2>Timesheet reviewers: give someone permission to edit timesheets</h2>
-      </div>
-      <p class="lead">
-        Choose anyone who is not an administrator and they can open "Review timesheets", fill in or edit any
-        timesheet, and approve it. Every change is logged and shown in red. They cannot see holidays, employees
-        or any other admin pages, and they cannot change the drop-down lists.
-      </p>
-      <div class="toolbar">
-        <select id="guestPick" aria-label="Choose a person to give permission to"></select>
-        <button type="button" data-action="ts-editor-add">Give permission</button>
-      </div>
-      <p id="guestNote" class="note" role="status" aria-live="polite"></p>
-      <div class="table-wrap">
-        <table class="stack">
-          <thead>
-            <tr>
-              <th scope="col">People who can edit timesheets</th>
-              <th scope="col"></th>
-            </tr>
-          </thead>
-          <tbody id="guestRows">
-            <tr><td colspan="2" class="empty">Loading…</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>Tool request managers</h2>
-      <p class="lead">
-        Tick the people who can see every tool request, change prices, mark tools as ordered and enter payment dates.
-        Administrators can always do this.
-      </p>
-      <p id="tlpNote" class="note" role="status" aria-live="polite"></p>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Team</th>
-              <th scope="col" class="chk">Can manage</th>
-              <th scope="col"><span class="sr">Note</span></th>
-            </tr>
-          </thead>
-          <tbody id="tlpRows">
-            <tr><td colspan="4" class="empty">Loading…</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>Clock cards: who enters the times</h2>
-      <p class="lead">
-        Tick the people who type in the times from the clock cards. They can fill in and save cards and send them for approval, but they cannot approve them or change the hours by hand. Administrators can always do this.
-      </p>
-      <p id="ckeNote" class="note" role="status" aria-live="polite"></p>
-      <div class="table-wrap">
-        <table class="stack">
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Team</th>
-              <th scope="col" class="chk">Tick</th>
-              <th scope="col"><span class="sr">Note</span></th>
-            </tr>
-          </thead>
-          <tbody id="ckeRows">
-            <tr><td colspan="4" class="empty">Loading…</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>Clock cards: who approves the hours</h2>
-      <p class="lead">
-        Tick the people who check and approve the hours. They can change the 1x, 1.5x and 2x hours by hand (every change is logged in red) and approve the card. This is kept separate from entering, so a different person can do each job. Administrators can always do this.
-      </p>
-      <p id="ckaNote" class="note" role="status" aria-live="polite"></p>
-      <div class="table-wrap">
-        <table class="stack">
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Team</th>
-              <th scope="col" class="chk">Tick</th>
-              <th scope="col"><span class="sr">Note</span></th>
-            </tr>
-          </thead>
-          <tbody id="ckaRows">
-            <tr><td colspan="4" class="empty">Loading…</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-    <section class="card">
-      <h2>Holiday approvals</h2>
-      <p class="lead">
-        Tick the people who can approve holiday requests, as well as administrators. They see the Approvals page,
-        the on-call clash banner and can approve or override on-call cover. They cannot change employees, allowances or settings.
-      </p>
-      <p id="hapNote" class="note" role="status" aria-live="polite"></p>
-      <div class="table-wrap">
-        <table class="stack">
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Team</th>
-              <th scope="col" class="chk">Tick</th>
-              <th scope="col"><span class="sr">Note</span></th>
-            </tr>
-          </thead>
-          <tbody id="hapRows">
-            <tr><td colspan="4" class="empty">Loading…</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-    <section class="card">
-      <h2>Hours split</h2>
-      <p class="lead">
-        Tick the people who can use the Hours split page, as well as administrators. They can split approved timesheet hours into 1x, 1.5x and 2x and mark weeks ready. They cannot change anything else.
-      </p>
-      <p id="hspNote" class="note" role="status" aria-live="polite"></p>
-      <div class="table-wrap">
-        <table class="stack">
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Team</th>
-              <th scope="col" class="chk">Tick</th>
-              <th scope="col"><span class="sr">Note</span></th>
-            </tr>
-          </thead>
-          <tbody id="hspRows">
-            <tr><td colspan="4" class="empty">Loading…</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-    <section class="card">
-      <h2>Check hours</h2>
-      <p class="lead">
-        Tick the people who can open the Check hours page, as well as administrators. It compares each person’s timesheet hours with their clock card hours. It is view only.
-      </p>
-      <p id="hckNote" class="note" role="status" aria-live="polite"></p>
-      <div class="table-wrap">
-        <table class="stack">
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Team</th>
-              <th scope="col" class="chk">Tick</th>
-              <th scope="col"><span class="sr">Note</span></th>
-            </tr>
-          </thead>
-          <tbody id="hckRows">
-            <tr><td colspan="4" class="empty">Loading…</td></tr>
-          </tbody>
-        </table>
-      </div>
+      <h2>What each permission allows</h2>
+      <dl class="perm-key">
+        <dt>Administrator</dt>
+        <dd>Opens every project and every admin page, including this one. Give this only to people you trust to manage the whole portal.</dd>
+        <dt>Edit timesheets</dt>
+        <dd>Administrators only: may edit a timesheet while reviewing it. Every administrator can still open, view and approve. Each edit is logged and shown in red.</dd>
+        <dt>Timesheet reviewer</dt>
+        <dd>Opens Review timesheets, fills in or edits any timesheet and approves it. Cannot see holidays, employees or other admin pages, or change the drop-down lists.</dd>
+        <dt>Tool request manager</dt>
+        <dd>Sees every tool request, changes prices, marks tools as ordered and enters payment dates.</dd>
+        <dt>Enter clock cards</dt>
+        <dd>Types the times from the clock cards into the site.</dd>
+        <dt>Approve clock cards</dt>
+        <dd>Checks the hours and approves them for pay.</dd>
+        <dt>Approve holidays</dt>
+        <dd>Sees the Approvals page and the on-call clash banner, approves holiday requests and can approve or override on-call cover. Cannot change employees, allowances or settings.</dd>
+        <dt>Hours split</dt>
+        <dd>Uses the Hours split page to split approved timesheet hours into 1x, 1.5x and 2x.</dd>
+        <dt>Check hours</dt>
+        <dd>Opens the view-only Check hours page that compares timesheets with clock cards.</dd>
+      </dl>
     </section>
   </main>
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=47"></script>
-  <script src="assets/app.js?v=47"></script>
-  <script src="assets/oncall.js?v=47"></script>
-  <script src="assets/tsdue.js?v=47"></script>
-  <script src="assets/timesheet.js?v=47"></script>
-  <script src="assets/tools.js?v=47"></script>
-  <script src="assets/permissions.js?v=47"></script>
+  <script src="assets/config.js?v=48"></script>
+  <script src="assets/app.js?v=48"></script>
+  <script src="assets/oncall.js?v=48"></script>
+  <script src="assets/tsdue.js?v=48"></script>
+  <script src="assets/timesheet.js?v=48"></script>
+  <script src="assets/tools.js?v=48"></script>
+  <script src="assets/permissions.js?v=48"></script>
 </body>
 
 </html>

@@ -1,3 +1,10 @@
+# Version 48: one Permissions table
+* **Admin Tools > Permissions** is now a single table: one row per person, one column per permission (Administrator, Edit timesheets, Timesheet reviewer, Tool request manager, Enter clock cards, Approve clock cards, Approve holidays, Hours split, Check hours). Tick or untick a box and it saves straight away; a line of text above the table confirms it.
+* Rows are divided by lines, and the column headings stay at the top of the screen while you scroll down. On a phone the table scrolls sideways inside its box.
+* Administrators show every permission ticked and locked. Only **Administrator** (not your own row, and never the last one) and **Edit timesheets** (administrators only, at least one must keep it) can be changed on an administrator.
+* The old separate lists, including the "Give permission" drop-down for timesheet reviewers, are gone: tick **Timesheet reviewer** instead. A key under the table explains each permission.
+* Files: `admin-permissions.html`, `assets/permissions.js`, `assets/style.css`, `assets/app.js`, `README.md`; every other `.html` only has the `?v=48` stamp. No `firestore.rules` change.
+
 # Version 47: timesheet reminder banner, Check hours page, permissions, change names
 * **Timesheet reminder banner** (everyone who fills in a timesheet). From **Friday** a banner on every page says this week's timesheet is due, with a button to open it. It stays until the timesheet is submitted (submitted, in review and approved all count). All timesheets are due by **12:00 on Tuesday**: on Monday and Tuesday morning last week's timesheet is still shown as due, and after that as overdue until it is submitted. Not shown to display users, or while an administrator is viewing as someone else. New file `assets/tsdue.js`.
 * **New page "Check hours"** (Timesheet Log and Clock Cards menus). For the chosen week it adds up each person's clock card and timesheet hours and shows OK, or what is missing or extra, with the days that differ. Differences up to 15 minutes are ignored; both sides are the times as written (no lunch taken off). View only. New files `hours-check.html` and `assets/hourscheck.js`.

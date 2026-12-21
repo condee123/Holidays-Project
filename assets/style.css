@@ -1074,3 +1074,23 @@ button.linklike { background: none; border: 0; padding: 0; margin-top: 2px; font
 #hcSummary { display: flex; gap: 14px; flex-wrap: wrap; font-weight: 600; margin: 0 0 8px; }
 tr.hc-bad td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
 tr.hc-warn td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
+
+/* ---------- version 47: one permissions table ---------- */
+.perm-wrap { --perm-bg: #0f1830; --perm-head: #17233f; border: 1px solid var(--border); border-radius: 12px; }
+@media (max-width: 900px) { .perm-wrap { max-height: calc(100vh - 120px); overflow: auto; } .perm-table thead th { top: 0; } }
+:root[data-theme="light"] .perm-wrap { --perm-bg: #FFFFFF; --perm-head: #E6EDF8; }
+.perm-table { width: 100%; border-collapse: separate; border-spacing: 0; min-width: 760px; table-layout: fixed; }
+.perm-table th, .perm-table td { padding: 10px 4px; text-align: center; vertical-align: middle; border-bottom: 1px solid var(--border); }
+.perm-table tbody th, .perm-table tbody td { background: var(--perm-bg); }
+.perm-table thead th { position: sticky; top: 77px; z-index: 3; background: var(--perm-head); font-size: .78rem; line-height: 1.25; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: normal; vertical-align: bottom; border-bottom: 2px solid var(--accent); }
+.perm-table thead th small { display: block; font-weight: 400; color: var(--muted); }
+.perm-table .perm-name { position: sticky; left: 0; z-index: 2; width: 130px; padding-left: 10px; text-align: left; font-weight: 400; }
+.perm-table thead th.perm-name { z-index: 4; }
+.perm-table tbody tr:hover th, .perm-table tbody tr:hover td { background: var(--panel); }
+.perm-table tbody tr:last-child th, .perm-table tbody tr:last-child td { border-bottom: 0; }
+.perm-table input[type=checkbox] { width: 18px; height: 18px; }
+.perm-na { color: var(--faint); }
+.perm-key { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; margin: 0; }
+.perm-key dt { font-weight: 700; }
+.perm-key dd { margin: 0; }
+@media (max-width: 640px) { .perm-key { grid-template-columns: 1fr; gap: 2px; } .perm-key dd { margin-bottom: 8px; } }
