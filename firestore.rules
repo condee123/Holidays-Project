@@ -41,6 +41,10 @@ service cloud.firestore {
 
     // Holiday approvers: people an administrator has ticked on the Permissions page (profiles.holidayApprover).
     // They can read the employees and decide holiday requests, like an administrator, but nothing else.
+    // Hours split / Check hours: people an administrator has ticked on the Permissions page (profiles.hoursSplit, profiles.hoursCheck)
+    function isHoursSplit() { return isStaff() && get(profilePath(me())).data.get('hoursSplit', false) == true; }
+    function isHoursCheck() { return isStaff() && get(profilePath(me())).data.get('hoursCheck', false) == true; }
+
     function isHolidayApprover() { return isStaff() && get(profilePath(me())).data.get('holidayApprover', false) == true; }
     function isHolidayStaff() { return isAdmin() || isHolidayApprover(); }
 
@@ -77,7 +81,7 @@ service cloud.firestore {
 
     // employees/{id}: own record readable; admins manage all
     match /employees/{id} {
-      allow read: if signedIn() && (resource.data.userId == me() || isAdmin() || isTsEditor() || isClockStaff() || isHolidayApprover());
+      allow read: if signedIn() && (resource.data.userId == me() || isAdmin() || isTsEditor() || isClockStaff() || isHolidayApprover() || isHoursSplit() || isHoursCheck());
       allow write: if isAdmin();
     }
 
@@ -138,7 +142,7 @@ service cloud.firestore {
     // Employees can create and edit their own while it is a draft or submitted;
     // once an admin starts the review (in_review / approved) only admins can change it.
     match /timesheets/{id} {
-      allow read: if signedIn() && (resource.data.userId == me() || isTsStaff());
+      allow read: if signedIn() && (resource.data.userId == me() || isTsStaff() || isHoursSplit() || isHoursCheck());
       allow create: if isTsStaff()
         || (isStaff()
             && request.resource.data.userId == me()
@@ -159,9 +163,12 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // hoursSplit/{userId_weekStart}: the 1x / 1.5x / 2x split of an approved timesheet. Admins only.
+    // hoursSplit/{userId_weekStart}: the 1x / 1.5x / 2x split of an approved timesheet.
+    // Admins and people with the Hours split permission; timesheet reviewers can read it and mark weeks exported.
     match /hoursSplit/{id} {
-      allow read, write: if isAdmin();
+      allow read, write: if isAdmin() || isHoursSplit();
+      allow read: if isTsEditor();
+      allow update: if isTsEditor() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
     }
 
     // timesheetLog/{id}: every change an admin makes to a submitted timesheet. Append-only;
@@ -228,7 +235,7 @@ service cloud.firestore {
     // clockCards/{employeeId_weekStart}: one per person per week.
     // Entering people save the times (not overrides or approval); approvers change status, overrides and the log; admins can do everything.
     match /clockCards/{id} {
-      allow read: if signedIn() && (resource.data.userId == me() || isClockStaff());
+      allow read: if signedIn() && (resource.data.userId == me() || isClockStaff() || isHoursCheck());
       allow create: if isAdmin() || (isClockEntry() && isClockApprover())
         || (isClockEntry() && request.resource.data.status in ['draft', 'entered']
             && !request.resource.data.keys().hasAny(['override', 'log', 'approvedBy', 'approvedAt', 'extraApproved']));

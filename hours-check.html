@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en-GB">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Check hours</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="assets/style.css?v=47">
+  <script src="assets/theme.js?v=47"></script>
+</head>
+
+<body data-page="ts-check">
+  <header class="topbar">
+    <a class="brand" href="home.html">Timesheet Log · Admin</a>
+    <nav id="nav" aria-label="Main"></nav>
+  </header>
+
+  <main>
+    <h1>Check hours</h1>
+
+    <section class="card">
+      <div class="week-head">
+        <button type="button" class="ghost" data-action="ts-prev" aria-label="Previous week">←</button>
+        <div class="week-title">
+          <strong id="weekTitle"></strong>
+          <div id="weekSub" class="lead"></div>
+        </div>
+        <button type="button" class="ghost" data-action="ts-next" aria-label="Next week">→</button>
+        <button type="button" class="ghost small" data-action="ts-now">This week</button>
+      </div>
+    </section>
+
+    <p id="hcMsg" class="note" role="status" aria-live="polite"></p>
+
+    <section class="card">
+      <h2>Clock cards against timesheets</h2>
+      <p class="lead">
+        Clock cards decide what people are paid and timesheets decide what is charged to each job, so the two should agree.
+        This page adds up the times on both for the week and shows where they differ by more than 15 minutes.
+        Both are the times as written (no lunch taken off). Only people who fill in a timesheet are listed. Nothing here can be changed.
+      </p>
+      <p id="hcSummary" class="summary"></p>
+      <label class="check"><input type="checkbox" id="hcOnly"> Only show people that do not match</label>
+      <div class="table-wrap">
+        <table class="sheet stack">
+          <thead><tr><th>Name</th><th class="num">Clock card</th><th class="num">Timesheet</th><th class="num">Difference</th><th>Check</th><th>Days that differ</th></tr></thead>
+          <tbody id="hcRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="assets/config.js?v=47"></script>
+  <script src="assets/app.js?v=47"></script>
+  <script src="assets/oncall.js?v=47"></script>
+  <script src="assets/tsdue.js?v=47"></script>
+  <script src="assets/timesheet.js?v=47"></script>
+  <script src="assets/hourscheck.js?v=47"></script>
+</body>
+
+</html>

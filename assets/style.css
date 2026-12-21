@@ -1064,3 +1064,13 @@ body.tv .tv-months.cols-4 .oc { font-size: .6rem; padding: 0 5px; }
 .hs-table .bad { color: var(--bad, #e5645a); }
 .hs-left { margin-top: 8px; }
 :root[data-theme="light"] .hs-table tr.hs-changed td { background: #fff3d6; }
+
+/* ---------- version 47: Check hours, name change ---------- */
+button.linklike { background: none; border: 0; padding: 0; margin-top: 2px; font: inherit; font-size: .8rem; color: var(--primary, #8db8ff); text-decoration: underline; cursor: pointer; }
+.hc-flag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .85rem; font-weight: 600; }
+.hc-flag--ok { background: var(--ok-bg); color: var(--ok); }
+.hc-flag--warn { background: var(--warn-bg); color: var(--warn); }
+.hc-flag--bad { background: var(--danger-bg); color: var(--danger); }
+#hcSummary { display: flex; gap: 14px; flex-wrap: wrap; font-weight: 600; margin: 0 0 8px; }
+tr.hc-bad td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
+tr.hc-warn td:first-child { box-shadow: inset 3px 0 0 var(--warn); }

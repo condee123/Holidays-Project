@@ -45,7 +45,7 @@ async function withRetry(fn, tries = 3) {
 }
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '46';
+const APP_VERSION = '47';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -148,6 +148,9 @@ const ACTIONS = {
   reject: el => review(el.dataset.id, 'rejected'),
   'log-delete': el => deleteLog(el.dataset.id),
   'emp-remove': el => removeEmployee(el.dataset.id),
+  'emp-rename': el => openRename(el.dataset.id),
+  'rename-save': () => saveRename(),
+  'rename-cancel': () => closeRename(),
   'wipe-holidays': wipeHolidays,
   'rota-rebuild': rebuildRota,
   'save-employees': saveEmployees,
@@ -466,6 +469,9 @@ async function guard(opts = {}) {
   if (opts.clock && p.role !== 'admin' && p.clockEntry !== true && p.clockApprove !== true) { location.href = 'home.html'; return; }
   // Holiday approvals: administrators, plus people an administrator has ticked on the Permissions page
   if (opts.holidayStaff && p.role !== 'admin' && p.holidayApprover !== true) { location.href = homeFor(p.role); return; }
+  // Hours split and Check hours: administrators, plus people ticked on the Permissions page
+  if (opts.hoursSplit && p.role !== 'admin' && p.hoursSplit !== true) { location.href = landingFor(p.role); return; }
+  if (opts.hoursCheck && p.role !== 'admin' && p.hoursCheck !== true) { location.href = landingFor(p.role); return; }
   if (opts.admin && p.role !== 'admin') { location.href = /^(ts|pl|tl|ad|ck)-/.test(page || '') ? landingFor(p.role) : homeFor(p.role); return; }
 
   let emp;
@@ -572,7 +578,8 @@ function buildNav(p, emp) {
     const reviewer = admin || p.timesheetEditor === true;
     if (reviewer) links.push(['timesheet-admin.html', 'Review timesheets']);
     if (admin) links.push(['timesheet-people.html', 'Who fills in timesheets']);
-    if (admin) links.push(['hours-split.html', 'Hours split']);
+    if (admin || p.hoursSplit === true) links.push(['hours-split.html', 'Hours split']);
+    if (admin || p.hoursCheck === true) links.push(['hours-check.html', 'Check hours']);
     if (reviewer) links.push(['timesheet-export-test.html', 'Export test']);
     if (emp && (admin || emp.timesheetRequired)) links.push(['timesheet.html', 'My timesheet']);
     if (brand) { brand.textContent = admin ? 'Timesheet Log · Admin' : reviewer ? 'Timesheet Log · Review' : 'Timesheet Log'; brand.href = 'home.html'; }
@@ -581,6 +588,7 @@ function buildNav(p, emp) {
     if (brand) { brand.textContent = 'Admin Tools'; brand.href = 'home.html'; }
   } else if (area.startsWith('ck-')) {
     if (admin || p.clockEntry === true || p.clockApprove === true) links.push(['clock-cards.html', 'Clock cards']);
+    if (admin || p.hoursCheck === true) links.push(['hours-check.html', 'Check hours']);
     links.push(['clock-month.html', admin || p.clockEntry === true || p.clockApprove === true ? 'Monthly hours' : 'My monthly hours']);
     if (brand) { brand.textContent = 'Clock Cards'; brand.href = 'home.html'; }
   } else if (area.startsWith('tl-')) {
@@ -1622,7 +1630,7 @@ async function renderEmployees() {
     const self = x.userId === window._me;
     return `
       <tr data-id="${esc(x.id)}">
-        <td class="namecell">${x.hasName ? `<b>${esc(x.displayName)}</b> <small>${esc(x.initials)}</small>` : `<b class="note--error">(no name)</b> <small>${esc(x.id)}</small>`}</td>
+        <td class="namecell">${x.hasName ? `<b>${esc(x.displayName)}</b> <small>${esc(x.initials)}</small>` : `<b class="note--error">(no name)</b> <small>${esc(x.id)}</small>`}<br><button type="button" class="linklike" data-action="emp-rename" data-id="${esc(x.id)}" aria-label="Change the name of ${esc(x.displayName || 'this record')}">Change name</button></td>
         <td><select class="cell" data-field="team" aria-label="Team">${set.teams.map(tm => `<option${tm === x.team ? ' selected' : ''}>${esc(tm)}</option>`).join('')}</select></td>
         <td><input class="cell" type="date" data-field="startDate" value="${esc(x.startDate)}" aria-label="Start date"></td>
         ${num('allowanceDays', x.allowanceDays)}
@@ -1694,6 +1702,110 @@ async function saveEmployees() {
     say('empNote', 'Could not save: ' + (err.code || err.message), 'error');
     reportError(err, 'Saving employees');
   }
+}
+
+/* ---------- change an employee's name (version 47) ---------- */
+
+let RENAME_ID = '';
+
+function openRename(id) {
+  const x = EMPS.find(e => e.id === id);
+  if (!x) return;
+  RENAME_ID = id;
+  $('renameFor').textContent = x.hasName ? x.displayName : '(no name)';
+  $('renameName').value = x.displayName;
+  $('renameInitials').value = x.initials && x.initials !== '?' ? x.initials : '';
+  $('renameNote').textContent = '';
+  $('renameCard').hidden = false;
+  $('renameCard').scrollIntoView({ block: 'center' });
+  $('renameName').focus();
+}
+
+function closeRename() { RENAME_ID = ''; $('renameCard').hidden = true; }
+
+// Updates every document in a query with the same fields. A collection that cannot be read or written is skipped (it is reported).
+async function renameCopies(col, field, value, patch, skipped) {
+  try {
+    const q = await db.collection(col).where(field, '==', value).get();
+    for (let i = 0; i < q.docs.length; i += 400) {
+      const b = db.batch();
+      q.docs.slice(i, i + 400).forEach(d => b.update(d.ref, patch));
+      await b.commit();
+    }
+    return q.docs.length;
+  } catch (err) { console.warn('Rename: ' + col + ' not updated:', err.message); skipped.push(col); return 0; }
+}
+
+async function saveRename() {
+  const x = EMPS.find(e => e.id === RENAME_ID);
+  if (!x) return;
+  const name = $('renameName').value.trim().replace(/\s+/g, ' ');
+  let initials = $('renameInitials').value.trim().toUpperCase();
+  if (name.length < 2 || name.length > 60) return say('renameNote', 'Type the full name (2 to 60 letters).', 'error');
+  if (!/^[^\d@<>]+$/.test(name)) return say('renameNote', 'A name cannot contain numbers or @ < >.', 'error');
+  if (EMPS.some(e => e.id !== x.id && e.displayName.toLowerCase() === name.toLowerCase())) return say('renameNote', 'Someone else already has that name.', 'error');
+  if (!initials) initials = makeInitials(name, new Set(EMPS.filter(e => e.id !== x.id).map(e => e.initials)));
+  if (!/^[A-Z][A-Za-z]{1,3}$/.test(initials)) return say('renameNote', 'Initials should be 2 to 4 letters.', 'error');
+  if (EMPS.some(e => e.id !== x.id && e.initials === initials)) return say('renameNote', `The initials ${initials} are already used by someone else. Type different initials.`, 'error');
+  if (name === x.displayName && initials === x.initials) return say('renameNote', 'Nothing has changed.', 'error');
+  if (!confirm(`Change the name from "${x.displayName}" to "${name}"?\n\nTheir holidays, timesheets, clock cards and requests all move to the new name. They keep signing in as before, until you tell them otherwise.`)) return;
+
+  const old = x.displayName, uid = x.userId || '';
+  const btn = document.querySelector('[data-action="rename-save"]'); if (btn) btn.disabled = true;
+  say('renameNote', 'Changing the name…');
+  const skipped = [];
+  try {
+    // 1. Sign-in. The sign-in address is worked out from the name, so keep the old one before the name changes.
+    if (uid) {
+      const ds = await db.collection('loginDirectory').doc(uid).get();
+      const dd = ds.exists ? ds.data() : {};
+      const keep = !dd.loginMail && dd.emailLogin !== true && old ? { loginMail: nameToMail(old) } : {};
+      await db.collection('loginDirectory').doc(uid).set({ displayName: name, ...keep }, { merge: true });
+      await db.collection('profiles').doc(uid).update({ displayName: name });
+    }
+    // 2. The employee record itself
+    await db.collection('employees').doc(x.id).update({ displayName: name, initials });
+
+    // 3. Copies of the name on other records (best effort: a page shows the new name even if one of these is skipped)
+    const nameOnly = { employeeName: name };
+    if (uid) {
+      await Promise.all([
+        renameCopies('holidayRequests', 'userId', uid, nameOnly, skipped),
+        renameCopies('holidayLog', 'userId', uid, nameOnly, skipped),
+        renameCopies('toolRequests', 'userId', uid, nameOnly, skipped),
+        renameCopies('timesheets', 'userId', uid, nameOnly, skipped),
+        renameCopies('timesheetLog', 'userId', uid, nameOnly, skipped),
+        renameCopies('hoursSplit', 'userId', uid, nameOnly, skipped)
+      ]);
+    }
+    await Promise.all([
+      renameCopies('calendarEntries', 'employeeId', x.id, { employeeName: name, initials }, skipped),
+      renameCopies('clockCards', 'employeeId', x.id, nameOnly, skipped),
+      renameCopies('onCallCover', 'requesterEmployeeId', x.id, { requesterName: name }, skipped),
+      renameCopies('onCallCover', 'originalEmployeeId', x.id, { originalName: name, originalInitials: initials }, skipped),
+      renameCopies('onCallCover', 'coverEmployeeId', x.id, { coverName: name, coverInitials: initials }, skipped)
+    ]);
+
+    // 4. The on-call rota keeps its own list of names
+    try {
+      const rs = await db.doc('settings/oncall').get();
+      if (rs.exists && Array.isArray(rs.data().people)) {
+        let hit = false;
+        const people = rs.data().people.map(pp => {
+          if ((pp.id && pp.id === x.id) || (!pp.id && pp.name === old)) { hit = true; return { ...pp, name, initials }; }
+          return pp;
+        });
+        if (hit) await db.doc('settings/oncall').update({ people });
+      }
+    } catch (err) { console.warn('Rename: on-call rota not updated:', err.message); skipped.push('on-call rota'); }
+
+    closeRename();
+    say('empNote', `${old} is now ${name} (${initials}).` + (skipped.length ? ' These could not be updated, so they still show the old name: ' + skipped.join(', ') + '. Publish the latest firestore.rules and try again.' : ''), skipped.length ? 'error' : 'ok');
+    await safeRender();
+  } catch (err) {
+    say('renameNote', 'Could not change the name: ' + (err.code === 'permission-denied' ? 'publish the latest firestore.rules in the Firebase console first.' : (err.code || err.message)), 'error');
+    reportError(err, 'Changing a name');
+  } finally { if (btn) btn.disabled = false; }
 }
 
 async function addEmployee(ev) {

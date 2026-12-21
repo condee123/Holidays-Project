@@ -140,7 +140,8 @@ async function initHome() {
   if (!s) return;
   const admin = s.p.role === 'admin';
   const reviewer = admin || s.p.timesheetEditor === true;
-  const timesheetAllowed = reviewer || !!(s.emp && s.emp.timesheetRequired);
+  const hoursPage = admin || s.p.hoursSplit === true ? 'hours-split.html' : s.p.hoursCheck === true ? 'hours-check.html' : '';
+  const timesheetAllowed = reviewer || !!(s.emp && s.emp.timesheetRequired) || !!hoursPage;
   const clockStaff = admin || s.p.clockEntry === true || s.p.clockApprove === true;
   const clockOwn = !clockStaff && !!(s.emp && s.emp.team === 'Office Staff');
   const plannerLevel = admin ? 'edit' : (s.p.plannerAccess || 'none');
@@ -157,8 +158,8 @@ async function initHome() {
   $('projects').innerHTML =
     tile('01', 'HOLIDAYS', admin ? 'admin.html' : 'employee.html', 'Holiday Tracker',
       admin ? 'Approve holiday requests, manage employees and allowances.' : 'Request leave, check your allowance and see who is off.', true, '', 'statHol') +
-    tile('02', 'TIMESHEETS', reviewer ? 'timesheet-admin.html' : 'timesheet.html', 'Timesheet Log',
-      admin ? 'See who has filled in their timesheet, approve jobs and manage the drop-down lists.' : reviewer ? 'See who has filled in their timesheet, edit and approve jobs.' : 'Fill in your jobs and hours for the week.',
+    tile('02', 'TIMESHEETS', reviewer ? 'timesheet-admin.html' : (s.emp && s.emp.timesheetRequired) || !hoursPage ? 'timesheet.html' : hoursPage, 'Timesheet Log',
+      admin ? 'See who has filled in their timesheet, approve jobs and manage the drop-down lists.' : reviewer ? 'See who has filled in their timesheet, edit and approve jobs.' : (s.emp && s.emp.timesheetRequired) || !hoursPage ? 'Fill in your jobs and hours for the week.' : 'Check the hours people have entered and split them for FileMaker.',
       timesheetAllowed, 'You are not expected to fill in a timesheet.', 'statTs') +
     tile('03', 'PLANNER', 'planner.html', 'Weekly Planner',
       admin || plannerLevel === 'edit' ? 'Plan which jobs each person is on, week by week.' : 'See which jobs each person is on, week by week.',
@@ -189,7 +190,7 @@ async function initHome() {
       }
     } catch (err) { console.warn('Holiday figure not loaded:', err.message); }
     try {
-      if (timesheetAllowed) {
+      if (timesheetAllowed && (reviewer || (s.emp && s.emp.timesheetRequired))) {
         const ts = await getTsSettings();
         if (reviewer) {
           const q = await db.collection('timesheets').where('weekStart', '==', ws).get();

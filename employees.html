@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="assets/style.css?v=46">
-  <script src="assets/theme.js?v=46"></script>
+  <link rel="stylesheet" href="assets/style.css?v=47">
+  <script src="assets/theme.js?v=47"></script>
 </head>
 
 <body data-page="employees">
@@ -63,6 +63,30 @@
           </tbody>
         </table>
       </div>
+    </section>
+
+    <section class="card" id="renameCard" hidden>
+      <h2>Change name</h2>
+      <p class="lead">
+        Changing <b id="renameFor"></b>. Their holidays, timesheets, clock cards and requests move to the new name.
+        They sign in with the old name's address as before, so nothing changes for them. If you change the initials,
+        the calendar and on-call rota show the new ones.
+      </p>
+      <div class="form-grid">
+        <div>
+          <label for="renameName">Full name</label>
+          <input id="renameName" autocomplete="off" maxlength="60">
+        </div>
+        <div>
+          <label for="renameInitials">Initials</label>
+          <input id="renameInitials" autocomplete="off" maxlength="4" placeholder="Worked out from the name if left empty">
+        </div>
+      </div>
+      <div class="toolbar">
+        <button type="button" data-action="rename-save">Save name</button>
+        <button type="button" class="ghost" data-action="rename-cancel">Cancel</button>
+      </div>
+      <p id="renameNote" class="note" role="status" aria-live="polite"></p>
     </section>
 
     <section class="card">
@@ -125,9 +149,10 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="assets/config.js?v=46"></script>
-  <script src="assets/app.js?v=46"></script>
-  <script src="assets/oncall.js?v=46"></script>
+  <script src="assets/config.js?v=47"></script>
+  <script src="assets/app.js?v=47"></script>
+  <script src="assets/oncall.js?v=47"></script>
+  <script src="assets/tsdue.js?v=47"></script>
 </body>
 
 </html>

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Hours split (version 46) - admins only.
+   Hours split (version 46) - administrators and people given the Hours split permission (version 47).
    After a timesheet is approved, each job's hours are split into 1x, 1.5x and 2x time.
    The rules suggest the split, the admin can change any box, then marks the week ready.
    Ready weeks are what "Export for FileMaker" sends.
@@ -75,7 +75,7 @@ async function hsLoadTeams() {
 /* ---------- loading a week ---------- */
 
 async function initSplit() {
-  const s = await guard({ admin: true });
+  const s = await guard({ hoursSplit: true });
   if (!s) return;
   await hsLoadTeams();
   try {
