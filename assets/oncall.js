@@ -334,6 +334,15 @@ async function ocBanners(session) {
   if (!s || s.viewing || !s.user || s.p.role === 'display') return;
   const uid = s.user.uid, admin = s.p.role === 'admin', approver = admin || s.p.holidayApprover === true;
   const host = ocHost();
+  // Moving between pages reuses the banners worked out in the last 3 minutes instead of reading them again.
+  // Calls with no argument (after an action, or the timer) always read fresh.
+  const cacheKey = 'ocb:' + uid;
+  if (session) {
+    try {
+      const c = JSON.parse(sessionStorage.getItem(cacheKey) || 'null');
+      if (c && Date.now() - c.t < 3 * 60 * 1000) { host.innerHTML = c.html; host.hidden = !c.html; return; }
+    } catch (_) { /* no cache */ }
+  }
   const cfg = await ocCfg();
   const today = iso(new Date());
   let out = '';
@@ -391,6 +400,7 @@ async function ocBanners(session) {
   }
   host.innerHTML = out;
   host.hidden = !out;
+  try { sessionStorage.setItem(cacheKey, JSON.stringify({ t: Date.now(), html: out })); } catch (_) { /* storage full or blocked */ }
 }
 
 // Accept or decline everything one person has been asked for on one holiday request (the week and any swap)
@@ -440,7 +450,8 @@ Object.assign(ACTIONS, {
 // guard() calls this once the person is signed in
 window.ONCALL_HOOK = s => {
   ocBanners(s).catch(err => console.warn('On-call banners:', err.message));
-  if (s && s.p && (s.p.role === 'admin' || s.p.holidayApprover === true)) setInterval(() => ocBanners().catch(() => {}), 2 * 60 * 1000);
+  // Approvers' banners are re-read every 10 minutes, and only while the tab is on screen
+  if (s && s.p && (s.p.role === 'admin' || s.p.holidayApprover === true)) setInterval(() => { if (!document.hidden) ocBanners().catch(() => {}); }, 10 * 60 * 1000);
 };
 
 /* ---------- Admin Tools: the on-call rota ---------- */

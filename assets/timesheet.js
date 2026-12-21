@@ -194,8 +194,8 @@ async function initHome() {
       if (timesheetAllowed && (reviewer || (s.emp && s.emp.timesheetRequired))) {
         const ts = await getTsSettings();
         if (reviewer) {
-          const q = await db.collection('timesheets').where('weekStart', '==', ws).get();
-          stat('statTs', q.docs.filter(d => d.data().status === 'submitted').length, 'to review this week');
+          const q = await db.collection('timesheets').where('weekStart', '==', ws).where('status', '==', 'submitted').get();
+          stat('statTs', q.size, 'to review this week');
         } else {
           const q = await db.collection('timesheets').where('userId', '==', s.user.uid).where('weekStart', '==', ws).get();
           const sheet = q.empty ? null : q.docs[0].data();

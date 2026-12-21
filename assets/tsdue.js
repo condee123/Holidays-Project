@@ -44,10 +44,17 @@ async function tdBanner(s) {
   const now = new Date();
   const ws = mondayOf(iso(now)), last = addDays(ws, -7);
   const isIn = d => !!d && ['submitted', 'in_review', 'approved'].includes(d.status);
-  const [a, b] = await Promise.all([
-    db.collection('timesheets').doc(`${s.user.uid}_${last}`).get(),
-    db.collection('timesheets').doc(`${s.user.uid}_${ws}`).get()
-  ]);
+  // A week that has been seen as submitted is remembered for this browser session, so it is not read again on every page.
+  // This week's timesheet is only looked at from Friday, when it can be due.
+  const dow = now.getDay(), needThis = dow === 5 || dow === 6 || dow === 0;
+  const seen = id => { try { return sessionStorage.getItem('tsd:' + id) === '1'; } catch (_) { return false; } };
+  const remember = id => { try { sessionStorage.setItem('tsd:' + id, '1'); } catch (_) { /* ignore */ } };
+  const idLast = `${s.user.uid}_${last}`, idThis = `${s.user.uid}_${ws}`;
+  const get = async id => (await db.collection('timesheets').doc(id).get());
+  const a = seen(idLast) ? { exists: true, data: () => ({ status: 'submitted' }) } : await get(idLast);
+  const b = !needThis ? { exists: true, data: () => ({ status: 'submitted' }) } : seen(idThis) ? { exists: true, data: () => ({ status: 'submitted' }) } : await get(idThis);
+  if (a.exists && isIn(a.data())) remember(idLast);
+  if (needThis && b.exists && isIn(b.data())) remember(idThis);
   // Nobody is chased for a week before they started
   const start = String(s.emp.startDate || '');
   const lastCounts = !start || start <= addDays(last, 6);

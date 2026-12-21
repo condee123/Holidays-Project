@@ -1,3 +1,11 @@
+# Version 53: fewer Firestore reads
+* **On-call / holiday banners** are reused for 3 minutes when you move between pages, and approvers' banners refresh every 10 minutes (was 2) and only while the tab is on screen.
+* **Weekly Planner** no longer re-reads the whole week every 90 seconds. It now listens for changes to the week's rows, which costs nothing while nothing changes, and does a full refresh only when the tab comes back after 15 minutes. Holidays on the planner update when you change week, reload, or return to the tab after 15 minutes.
+* **View as** list (admins) is remembered for 30 minutes instead of being read on every page. The **sign-in name list** is refreshed at most once a day per browser (Employees > Refresh sign-in name list still does it on demand).
+* **Office TV calendar** refreshes every 30 minutes (was 5), only between 06:00 and 20:00 and only while visible.
+* **Timesheet banner** remembers a submitted week for the browser session and only looks at this week from Friday. The home page timesheet tile reads only submitted timesheets.
+* Files: `assets/app.js`, `assets/oncall.js`, `assets/planner.js`, `assets/timesheet.js`, `assets/tsdue.js`, `README.md`; every other `.html` only has the `?v=53` stamp. No `firestore.rules` change.
+
 # Version 52: Approve clock cards page, Check hours stays inside Clock Cards
 * **New page "Approve clock cards"** (Clock Cards menu), like Review timesheets. Pick a week and see everyone's clock card: status (Not entered, Draft, Waiting for approval, Approved), hours at 1x / 1.5x / 2x (a hand-changed figure is shown and flagged), and any warnings. **Open** (or **Enter** if there is no card yet) goes to the card on the Clock cards page for that person and week. Approvers can **Approve** one card, **Approve ticked**, or **Approve all waiting**. A card with warnings is never approved in bulk: open it, check it and approve it there. Anyone who can enter clock cards can view the page; only approvers see the approve buttons.
 * **Check hours inside Clock Cards.** The Clock Cards menu now has its own **Check hours** page (`clock-check.html`) with the same results as the Timesheet Log one, so you stay in the Clock Cards project. The Timesheet Log keeps its own link. Same permission as before.

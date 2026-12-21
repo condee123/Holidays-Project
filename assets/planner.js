@@ -108,7 +108,8 @@ async function initPlanner() {
   $('plJump').onchange = () => { if ($('plJump').value) plGoWeek(mondayOf($('plJump').value)); };
   window.addEventListener('pagehide', () => { plFlush(); });
   await plLoad();
-  PL.timer = setInterval(plPoll, 90000);   // pick up other people's changes
+  // Other people's changes arrive through a live listener on the week's rows (plListen), which costs nothing while nothing changes.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - PL.loadedAt > 15 * 60 * 1000) plPoll(); });
 }
 
 async function plGoWeek(ws) {
@@ -121,6 +122,29 @@ async function plPoll() {
   const active = document.activeElement;
   if (PL.saves.size || (active && active.matches && active.matches('#plBody input'))) return;
   plLoad();
+}
+
+// Live changes to this week's rows. The first snapshot is what plLoad already showed, so it is skipped.
+function plListen() {
+  if (PL.unsub) { try { PL.unsub(); } catch (_) { /* already closed */ } PL.unsub = null; }
+  let first = true;
+  const ws = PL.weekStart;
+  PL.unsub = db.collection('plannerRows').where('weekStart', '==', ws).onSnapshot(snap => {
+    if (first) { first = false; return; }
+    if (ws !== PL.weekStart || (snap.metadata && snap.metadata.hasPendingWrites)) return;
+    plApplyRows(snap, 0);
+  }, err => console.warn('Planner live updates stopped:', err.message));
+}
+
+function plApplyRows(snap, tries) {
+  const active = document.activeElement;
+  if (PL.saves.size || (active && active.matches && active.matches('#plBody input'))) {
+    if (tries < 20) setTimeout(() => plApplyRows(snap, tries + 1), 3000);   // wait until this person has stopped typing
+    return;
+  }
+  PL.rows = {};
+  snap.docs.forEach(d => { const x = d.data(); PL.rows[x.employeeId] = x.days || {}; });
+  plRender();
 }
 
 async function plLoad() {
@@ -152,7 +176,9 @@ async function plLoad() {
     reportError(err, 'Weekly planner');
     return;
   }
+  PL.loadedAt = Date.now();
   plRender();
+  plListen();
 }
 
 // Holiday or rest day that applies to a person on a date (shown even when the cell is empty)

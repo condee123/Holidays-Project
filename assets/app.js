@@ -45,7 +45,7 @@ async function withRetry(fn, tries = 3) {
 }
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '52';
+const APP_VERSION = '53';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -538,19 +538,23 @@ async function mountViewAs(realDb, viewing) {
   const sel = wrapEl.querySelector('select');
   sel.onchange = () => { setViewAs(sel.value); location.href = 'home.html'; };
   try {
-    const snap = await realDb.collection('employees').get();
-    const list = snap.docs.map(d => normEmp(d.id, d.data())).filter(e => e.active !== false && e.hasName).sort(byName);
+    // The list of names is remembered for 30 minutes in this browser instead of being read on every page
+    const list = await memo('viewas', async () => {
+      const snap = await realDb.collection('employees').get();
+      return snap.docs.map(d => normEmp(d.id, d.data())).filter(e => e.active !== false && e.hasName).sort(byName).map(e => ({ id: e.id, displayName: e.displayName }));
+    }, 30 * 60 * 1000);
     sel.insertAdjacentHTML('beforeend', list.map(e => `<option value="${esc(e.id)}">${esc(e.displayName)}</option>`).join(''));
     sel.value = viewing ? viewing.emp.id : '';
   } catch (err) { console.warn('Could not list employees for View as:', err.message); }
 }
 
-// Admins refresh the public sign-in name list once per browser session
+// Admins refresh the public sign-in name list at most once a day per browser (the Employees page has a button for it any time)
 function keepNameListFresh() {
   try {
-    if (sessionStorage.getItem('namesSynced')) return;
+    const last = Number(localStorage.getItem('namesSyncedAt') || 0);
+    if (Date.now() - last < 24 * 60 * 60 * 1000) return;
     syncDirectory()
-      .then(() => sessionStorage.setItem('namesSynced', '1'))
+      .then(() => localStorage.setItem('namesSyncedAt', String(Date.now())))
       .catch(err => console.warn('Sign-in name list not refreshed:', err.message));
   } catch (_) { /* storage unavailable */ }
 }
@@ -2055,7 +2059,8 @@ async function initDisplay() {
   const pickTv = () => { tvStart = new Date(Number($('tvY').value), Number($('tvM').value), 1); drawTv(); };
   $('tvM').onchange = pickTv; $('tvY').onchange = pickTv;
   await drawTv();
-  setInterval(drawTv, 5 * 60 * 1000);   // pick up new requests and the change of month
+  // pick up new requests and the change of month: every 30 minutes, and not overnight when nobody is watching
+  setInterval(() => { const h = new Date().getHours(); if (h >= 6 && h < 20 && !document.hidden) drawTv(); }, 30 * 60 * 1000);
 }
 
 let tvStart = null;   // null = follow today's month; set when someone picks a start month on the display page
