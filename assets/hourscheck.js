@@ -7,7 +7,7 @@
    Loads after timesheet.js and reuses its helpers.
    ========================================================================== */
 
-Object.assign(EXPECTED_PAGE, { 'hours-check.html': 'ts-check' });
+Object.assign(EXPECTED_PAGE, { 'hours-check.html': 'ts-check', 'clock-check.html': 'ck-check' });
 
 const HC_TOLERANCE = 0.25;     // hours: differences up to this are treated as the same
 const HC = { ws: '', rows: [], onlyDiff: false };
@@ -117,4 +117,4 @@ function hcPaint() {
     </tr>`).join('') || `<tr><td colspan="6" class="empty">${HC.rows.length ? 'Everything matches this week.' : 'Nobody is set to fill in a timesheet.'}</td></tr>`;
 }
 
-Object.assign(INIT, { 'ts-check': initHoursCheck });
+Object.assign(INIT, { 'ts-check': initHoursCheck, 'ck-check': initHoursCheck });

@@ -45,7 +45,7 @@ async function withRetry(fn, tries = 3) {
 }
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
-const APP_VERSION = '51';
+const APP_VERSION = '52';
 const DEFAULT_PW = '000000';
 const DISPLAY_NAME = 'Calendar';   // the read-only login used on the office TV
 const TEST_NAME = 'Test';          // the admin login used for testing (it can view the site as any employee)
@@ -589,8 +589,8 @@ function buildNav(p, emp) {
     links.push(['admin-tools.html', 'Admin Tools'], ['admin-permissions.html', 'Permissions'], ['admin-teams.html', 'Teams and hours']);
     if (brand) { brand.textContent = 'Admin Tools'; brand.href = 'home.html'; }
   } else if (area.startsWith('ck-')) {
-    if (admin || p.clockEntry === true || p.clockApprove === true) links.push(['clock-cards.html', 'Clock cards']);
-    if (admin || p.hoursCheck === true) links.push(['hours-check.html', 'Check hours']);
+    if (admin || p.clockEntry === true || p.clockApprove === true) links.push(['clock-cards.html', 'Clock cards'], ['clock-approve.html', 'Approve clock cards']);
+    if (admin || p.hoursCheck === true) links.push(['clock-check.html', 'Check hours']);
     if (admin || p.clockApprove === true || p.payrollExport === true) links.push(['clock-export.html', 'Export for Sage']);
     links.push(['clock-month.html', admin || p.clockEntry === true || p.clockApprove === true ? 'Monthly hours' : 'My monthly hours']);
     if (brand) { brand.textContent = 'Clock Cards'; brand.href = 'home.html'; }

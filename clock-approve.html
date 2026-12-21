@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en-GB">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Approve clock cards</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="assets/style.css?v=52">
+  <script src="assets/theme.js?v=52"></script>
+</head>
+
+<body data-page="ck-approve">
+  <header class="topbar">
+    <a class="brand" href="home.html">Clock Cards</a>
+    <nav id="nav" aria-label="Main"></nav>
+  </header>
+
+  <main>
+    <h1>Approve clock cards</h1>
+
+    <section class="card">
+      <div class="week-head">
+        <button type="button" class="ghost" data-action="ca-prev" aria-label="Previous week">←</button>
+        <div class="week-title">
+          <strong id="caTitle"></strong>
+        </div>
+        <button type="button" class="ghost" data-action="ca-next" aria-label="Next week">→</button>
+        <button type="button" class="ghost small" data-action="ca-now">This week</button>
+        <label class="inline-date">Go to week of <input type="date" id="caWeek"></label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Clock cards for the week</h2>
+      <p class="lead">
+        Everyone's clock card for this week, with the hours at 1x, 1.5x and 2x. <b>Open</b> shows the card itself.
+        Approvers can approve one card, the ticked cards, or everything waiting. A card with warnings is never approved in bulk: open it, check it and approve it there.
+      </p>
+      <p id="caSummary" class="summary"></p>
+      <label class="check"><input type="checkbox" id="caOnly"> Hide approved cards</label>
+      <p id="caNote" class="note" role="status" aria-live="polite"></p>
+      <div class="table-wrap">
+        <table class="stack">
+          <thead>
+            <tr>
+              <th scope="col" class="chk"><span class="sr">Tick</span></th>
+              <th scope="col">Name</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="num">1x</th>
+              <th scope="col" class="num">1.5x</th>
+              <th scope="col" class="num">2x</th>
+              <th scope="col">Notes</th>
+              <th scope="col"><span class="sr">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody id="caRows"><tr><td colspan="8" class="empty">Loading…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="toolbar">
+        <button type="button" id="caApproveSel" data-action="ca-approve-sel" disabled>Approve ticked</button>
+        <button type="button" id="caApproveAll" class="ghost" data-action="ca-approve-all" disabled>Approve all waiting</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="assets/config.js?v=52"></script>
+  <script src="assets/app.js?v=52"></script>
+  <script src="assets/oncall.js?v=52"></script>
+  <script src="assets/tsdue.js?v=52"></script>
+  <script src="assets/clock.js?v=52"></script>
+  <script src="assets/clockapprove.js?v=52"></script>
+</body>
+
+</html>

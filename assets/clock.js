@@ -231,6 +231,9 @@ async function initClockCards() {
   $('ckWait').hidden = !CK.canApprove;
   if (CK.canApprove) ckWaiting();
   ckDrawGrid();
+  // opened from Approve clock cards: ?emp=...&week=...
+  const q = new URLSearchParams(location.search);
+  if (q.get('emp') && CK.people.some(e => e.id === q.get('emp'))) ckOpen(q.get('emp'), /^\d{4}-\d{2}-\d{2}$/.test(q.get('week') || '') ? mondayOf(q.get('week')) : CK.ws);
 }
 
 async function ckWaiting() {

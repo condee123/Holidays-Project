@@ -1,3 +1,9 @@
+# Version 52: Approve clock cards page, Check hours stays inside Clock Cards
+* **New page "Approve clock cards"** (Clock Cards menu), like Review timesheets. Pick a week and see everyone's clock card: status (Not entered, Draft, Waiting for approval, Approved), hours at 1x / 1.5x / 2x (a hand-changed figure is shown and flagged), and any warnings. **Open** (or **Enter** if there is no card yet) goes to the card on the Clock cards page for that person and week. Approvers can **Approve** one card, **Approve ticked**, or **Approve all waiting**. A card with warnings is never approved in bulk: open it, check it and approve it there. Anyone who can enter clock cards can view the page; only approvers see the approve buttons.
+* **Check hours inside Clock Cards.** The Clock Cards menu now has its own **Check hours** page (`clock-check.html`) with the same results as the Timesheet Log one, so you stay in the Clock Cards project. The Timesheet Log keeps its own link. Same permission as before.
+* The Clock cards page now opens the right person and week when reached from a link (`?emp=...&week=...`).
+* Files: `clock-approve.html`, `clock-check.html`, `assets/clockapprove.js` (new), `assets/hourscheck.js`, `assets/clock.js`, `assets/app.js`, `README.md`; every other `.html` only has the `?v=52` stamp. No `firestore.rules` change.
+
 # Version 51: planner Name column fits the full name
 * The **Name** column on the Weekly Planner now widens to fit the longest name plus its team tag, and the tag and on-call asterisk always stay together at the end of the name, so the asterisk can no longer be cut off. On phones the column stays narrow and long names wrap onto a second line instead.
 * Files: `assets/planner.js`, `assets/style.css`, `assets/app.js`, `README.md`; every other `.html` only has the `?v=51` stamp. No `firestore.rules` change.
