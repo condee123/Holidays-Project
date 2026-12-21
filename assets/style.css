@@ -1106,3 +1106,7 @@ table.planner tbody tr td.v-shut { background-color: #475569; color: #fff; }
 .pl-team-t2 { background: #b45309; }
 .pl-team-5d, .pl-team-4d { background: #4b5563; }
 table.planner tr.busy td.pl-name .pl-team { background: rgba(255, 255, 255, .28); }
+
+/* version 51: the tag and on-call star stay together and are never cut off the end of a name */
+table.planner td.pl-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; }
+.pl-marks { white-space: nowrap; }

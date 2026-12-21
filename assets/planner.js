@@ -191,7 +191,10 @@ function plTeamTag(team) {
 function plRender() {
   const dates = weekDates(PL.weekStart);
   // Column widths: a Job No is only 5 digits, so it is narrow and the Site Name gets the room
-  $('plCols').innerHTML = '<col class="c-name">' + dates.map(d => `<col class="c-job${isWeekend(d) ? ' weekend' : ''}"><col class="c-site${isWeekend(d) ? ' weekend' : ''}">`).join('');
+  // The Name column grows to fit the longest name plus its team tag and on-call star (never cut off)
+  const longest = PL.people.reduce((m, p) => Math.max(m, String(p.name || '').length), 0);
+  const nameW = Math.min(280, Math.max(150, Math.round(longest * 8.2 + 64)));
+  $('plCols').innerHTML = `<col class="c-name"${window.innerWidth > 640 ? ` style="width:${nameW}px"` : ''}>` + dates.map(d => `<col class="c-job${isWeekend(d) ? ' weekend' : ''}"><col class="c-site${isWeekend(d) ? ' weekend' : ''}">`).join('');
   $('plHead').innerHTML = `
     <tr>
       <th rowspan="2" class="pl-name">Name</th>
@@ -201,7 +204,7 @@ function plRender() {
 
   $('plBody').innerHTML = PL.people.map(p => `
     <tr data-emp="${esc(p.id)}">
-      <td class="pl-name">${esc(p.name)}${plTeamTag(p.team)}${window.ocIsOn && window.ocIsOn(p.id, p.name, PL.weekStart) ? ' <span class="oc-star" title="On call this week (Monday 7am to next Monday 7am)" aria-label="on call this week">*</span>' : ''}</td>
+      <td class="pl-name">${esc(p.name)}<span class="pl-marks">${plTeamTag(p.team)}${window.ocIsOn && window.ocIsOn(p.id, p.name, PL.weekStart) ? ' <span class="oc-star" title="On call this week (Monday 7am to next Monday 7am)" aria-label="on call this week">*</span>' : ''}</span></td>
       ${dates.map(d => {
         const wk = isWeekend(d) ? ' weekend' : '';
         const ov = plOverlay(p, d);

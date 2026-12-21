@@ -1,3 +1,7 @@
+# Version 51: planner Name column fits the full name
+* The **Name** column on the Weekly Planner now widens to fit the longest name plus its team tag, and the tag and on-call asterisk always stay together at the end of the name, so the asterisk can no longer be cut off. On phones the column stays narrow and long names wrap onto a second line instead.
+* Files: `assets/planner.js`, `assets/style.css`, `assets/app.js`, `README.md`; every other `.html` only has the `?v=51` stamp. No `firestore.rules` change.
+
 # Version 50: Export for Sage Payroll (Clock Cards)
 * **New page "Export for Sage"** in the Clock Cards menu. One line per employee with **Employee, 1x Hours, 1.5x Hours, 2x Hours**, added up from the **approved** clock cards for the dates chosen (it starts on last week). If the hours on a clock card were changed by hand, the changed figure is used. Choose Everyone, Weekly paid or Monthly paid, and CSV or tab separated. Clock cards not approved yet are left out and listed above the table, so nothing is missed silently. The table shows exactly what the file will contain.
 * **Who can use it:** administrators, anyone who can approve clock cards, and anyone ticked on the new **Export for Sage** column on the Permissions page (tick Jacoline). Someone with only that tick gets the Clock Cards tile on the home page.
